@@ -2,6 +2,7 @@
 name = "xiby-shield"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 description = "Xiby Shield: dashboard pessoal leve: temperaturas, RGB direto no hardware, post-its, Switch via FTP, git dos projetos e RAM por app"
 publish = false
 

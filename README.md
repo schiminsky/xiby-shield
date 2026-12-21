@@ -27,6 +27,7 @@ A ideia central é **gastar o mínimo possível de RAM**. Não tem navegador emb
 - [Atalhos](#atalhos)
 - [Estrutura do código](#estrutura-do-código)
 - [Limitações](#limitações)
+- [Licença](#licença)
 
 ## Consumo
 
@@ -277,3 +278,9 @@ docs/prints/        imagens deste README
 
   Peças que não são encontradas simplesmente não aparecem. Os nomes mostrados podem ser trocados em `nomes` no `config.json`.
 - O Spotify precisa de conta Premium.
+
+## Licença
+
+O código está sob a licença [MIT](LICENSE). As licenças dos componentes de terceiros (Slint, módulos do PawnIO, librespot e outros) estão em [LICENCAS.md](LICENCAS.md).
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
