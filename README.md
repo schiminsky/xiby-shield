@@ -14,6 +14,8 @@ Painel pessoal para Windows, feito em **Rust + Slint**. Ele junta num lugar só 
 
 A ideia central é **gastar o mínimo possível de RAM**. Não tem navegador embutido nem Electron: a interface é desenhada por software (sem GPU) e o app acessa o hardware direto. OpenRGB, Razer Synapse, Armoury Crate e o app do Spotify deixam de ser necessários.
 
+> **Sobre o projeto.** O Xiby Shield é um projeto pessoal. Nasceu para melhorar o desempenho do meu PC: os programas pesados de grandes empresas, que ficavam abertos o tempo todo só para ajustar luz, mouse ou tocar música, foram trocados por configurações simples dentro de um único software leve. Ele foi pensado para ficar aberto principalmente num **segundo monitor**, num PC pessoal que também é usado para trabalhar. Por isso a lousa ocupa a tela toda, funciona bem em tela cheia (`F11`) e mostra tudo de relance.
+
 ![Visão geral](docs/prints/visao-geral.png)
 
 ## Sumário
