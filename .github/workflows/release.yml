@@ -1,0 +1,47 @@
+# Compila o Xiby Shield no Windows e publica uma release quando uma tag v* é enviada.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # o rustup lê o rust-toolchain.toml e instala a versão fixada
+      - name: Rust
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compilar
+        run: cargo build --release --locked
+
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          $versao = "${{ github.ref_name }}"
+          $pasta = "xiby-shield-$versao"
+          New-Item -ItemType Directory $pasta | Out-Null
+          Copy-Item target\release\xiby-shield.exe $pasta
+          Copy-Item README.md, LICENSE, LICENCAS.md, instalar-inicializacao.ps1 $pasta
+          New-Item -ItemType Directory "$pasta\modulos" | Out-Null
+          Copy-Item modulos\COPYING.LGPL-2.1 "$pasta\modulos"
+          Compress-Archive -Path $pasta -DestinationPath "$pasta-windows-x64.zip"
+          (Get-FileHash "$pasta-windows-x64.zip" -Algorithm SHA256).Hash.ToLower() + "  $pasta-windows-x64.zip" | Set-Content SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: Xiby Shield ${{ github.ref_name }}
+          body_path: docs/release-notes.md
+          files: |
+            xiby-shield-${{ github.ref_name }}-windows-x64.zip
+            SHA256SUMS.txt

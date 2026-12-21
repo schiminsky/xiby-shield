@@ -187,6 +187,14 @@ A atualização também não pede UAC. O app escuta os eventos nomeados `Local\x
 
 ## Compilar e instalar
 
+### Baixar pronto
+
+Baixe o `.zip` da página de [Releases](https://github.com/schiminsky/xiby-shield/releases/latest), extraia numa pasta fixa e abra o `xiby-shield.exe`. É preciso ter o driver [PawnIO](https://pawnio.eu/) instalado. Para abrir com o Windows, rode o `instalar-inicializacao.ps1` como administrador.
+
+Cada release é compilada pelo GitHub Actions a partir da tag correspondente (`.github/workflows/release.yml`).
+
+### Compilar
+
 Requisitos:
 
 - Windows 10 ou 11

@@ -1,6 +1,8 @@
-# Cria uma tarefa agendada que abre o Xiby Shield no logon já como administrador (sem aviso do UAC).
+﻿# Cria uma tarefa agendada que abre o Xiby Shield no logon já como administrador (sem aviso do UAC).
 # Rode este script uma vez, numa janela do PowerShell como administrador.
-$exe = Join-Path $PSScriptRoot 'target\release\xiby-shield.exe'
+# o .exe fica do lado do script (release baixada) ou em target\release (compilado aqui)
+$exe = Join-Path $PSScriptRoot 'xiby-shield.exe'
+if (-not (Test-Path $exe)) { $exe = Join-Path $PSScriptRoot 'target\release\xiby-shield.exe' }
 if (-not (Test-Path $exe)) { throw "Compile primeiro: .\compilar.ps1" }
 $usuario = "$env:USERDOMAIN\$env:USERNAME"
 # --bandeja: abre direto no ícone da bandeja, sem mostrar a janela
