@@ -1,0 +1,2414 @@
+import { ScrollView, ListView, LineEdit, Slider, CheckBox } from "std-widgets.slint";
+
+export struct AppRam {
+    nome: string,
+    mb: int,
+    limite: int,
+    alerta: bool,
+}
+
+export struct Repo {
+    nome: string,
+    branch: string,
+    pendentes: int,
+    frente: int,
+    atras: int,
+    erro: bool,
+}
+
+export struct PostIt {
+    texto: string,
+    cor: color,
+    cor-texto: color,
+    tamanho: length,
+    negrito: bool,
+    italico: bool,
+    espacamento: length,
+    alinhamento: int,
+    vertical: int,
+    indice-papel: int,
+    indice-texto: int,
+    // posição e tamanho na lousa (em px de escala 1) e quem fica por cima
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    z: int,
+}
+
+export struct Envio {
+    nome: string,
+}
+
+export struct LinhaRgb {
+    nome: string,
+    ok: bool,
+    efeitos: [string],
+    usa-cor: [bool],
+    usa-vel: [bool],
+    tem-brilho: bool,
+    so-verde: bool,
+    efeito: int,
+    hex: string,
+    brilho: float,
+    velocidade: float,
+    // 0 memória, 1 placa de vídeo, 2 teclado, 3 mouse
+    tipo: int,
+    cor: color,
+}
+
+export struct Caixa {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
+export struct Jogo {
+    appid: int,
+    nome: string,
+    capa: image,
+    tem-capa: bool,
+}
+
+export struct SpFaixa {
+    nome: string,
+    artista: string,
+}
+
+export struct SpItem {
+    nome: string,
+    sub: string,
+    capa: image,
+    tem-capa: bool,
+    atual: bool,
+}
+
+export struct SaidaSom {
+    nome: string,
+    // 0 monitor/caixa, 1 fone, 2 streaming
+    tipo: int,
+    ativa: bool,
+}
+
+export struct ParteMem {
+    nome: string,
+    texto: string,
+    fracao: float,
+    cor: color,
+}
+
+export struct AppTop {
+    nome: string,
+    mb: int,
+    limite: int,
+    alerta: bool,
+    // executáveis separados por ";" (ou "wsl"), pra fechar
+    chave: string,
+}
+
+export struct Par {
+    nome: string,
+    valor: string,
+    ok: bool,
+}
+
+export struct MacroItem {
+    atalho: string,
+    texto: string,
+}
+
+// ============================================================================
+// Escala de medidas: só estes valores são usados na interface.
+//   espaços: 4, 8, 16, 32      tamanhos: 8, 16, 32, 64, 96, 128, 192, 256, 320, 384
+//   fontes: 12, 14, 24, 32     controles (botão, campo, seletor, linha de lista): 32 de altura
+//   (valores em 1696x960; tudo é multiplicado por Escala.k conforme o tamanho da janela)
+// ============================================================================
+// Tudo escala junto com a janela: em 1696x960 é 1; num monitor maior, cresce na mesma proporção.
+global Escala {
+    in-out property <float> k: 1;
+}
+global Esp {
+    out property <length> p1: 4px * Escala.k;
+    out property <length> p2: 8px * Escala.k;
+    out property <length> p3: 16px * Escala.k;
+    out property <length> p4: 32px * Escala.k;
+}
+
+global Tam {
+    out property <length> t8: 8px * Escala.k;
+    out property <length> t16: 16px * Escala.k;
+    out property <length> t32: 32px * Escala.k;
+    out property <length> t64: 64px * Escala.k;
+    out property <length> t96: 96px * Escala.k;
+    out property <length> t128: 128px * Escala.k;
+    out property <length> t192: 192px * Escala.k;
+    out property <length> t256: 256px * Escala.k;
+    out property <length> t320: 320px * Escala.k;
+    out property <length> t384: 384px * Escala.k;
+    // altura única de todo controle interativo
+    out property <length> controle: 32px * Escala.k;
+    out property <length> raio: 4px * Escala.k;
+    out property <length> raio-card: 8px * Escala.k;
+    out property <length> borda: 1px;
+    // traço dos ícones desenhados (Path)
+    out property <length> traco: 2px * Escala.k;
+}
+
+global Fonte {
+    out property <length> pequena: 12px * Escala.k;
+    out property <length> normal: 14px * Escala.k;
+    out property <length> grande: 24px * Escala.k;
+    out property <length> destaque: 32px * Escala.k;
+}
+
+global Tema {
+    out property <color> fundo: #0e1116;
+    out property <color> card: #171b21;
+    out property <color> borda: #262c35;
+    out property <color> texto: #e6edf3;
+    out property <color> fraco: #8b949e;
+    out property <color> verde: #3ddc4a;
+    out property <color> amarelo: #e3b341;
+    out property <color> vermelho: #f85149;
+    out property <color> azul: #58a6ff;
+    out property <color> realce: #1f2630;
+    out property <color> botao: #232a33;
+    out property <color> botao-ok: #1f6f2b;
+    // barras flutuantes e menus
+    out property <color> flutuante: #1f242b;
+    out property <color> sombra: #000000a0;
+}
+
+// ---------------------------------------------------------------- blocos base
+
+component Card inherits Rectangle {
+    in property <string> titulo;
+    in property <string> canto;
+    // livre: sem título e sem margem (o conteúdo ocupa o card todo)
+    in property <bool> livre: false;
+    background: Tema.card;
+    border-radius: Tam.raio-card;
+    border-width: Tam.borda;
+    border-color: Tema.borda;
+    clip: true;
+    VerticalLayout {
+        padding: root.livre ? 0px : Esp.p3;
+        spacing: Esp.p2;
+        if !root.livre: HorizontalLayout {
+            height: Tam.t16;
+            spacing: Esp.p2;
+            Text { text: root.titulo; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+            Rectangle { }
+            Text { text: root.canto; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; }
+        }
+        @children
+    }
+}
+
+// Linha de controles: altura fixa e tudo centralizado na vertical
+component Linha inherits HorizontalLayout {
+    height: Tam.controle;
+    spacing: Esp.p2;
+    alignment: start;
+}
+
+component Rotulo inherits Text {
+    color: Tema.fraco;
+    font-size: Fonte.pequena;
+    vertical-alignment: center;
+}
+
+component Metrica inherits VerticalLayout {
+    in property <string> valor;
+    in property <string> rotulo;
+    in property <color> cor: Tema.texto;
+    in property <length> tamanho: Fonte.grande;
+    spacing: 0px;
+    Text { text: root.valor; font-size: root.tamanho; color: root.cor; font-weight: 700; }
+    Text { text: root.rotulo; font-size: Fonte.pequena; color: Tema.fraco; }
+}
+
+component Botao inherits Rectangle {
+    in property <string> texto;
+    in property <color> cor: Tema.botao;
+    in property <bool> ativo: true;
+    callback clicado();
+    height: Tam.controle;
+    min-width: max(Tam.t32, txt.preferred-width + 2 * Esp.p3);
+    border-radius: Tam.raio;
+    background: !root.ativo ? #1a1f26 : toque.pressed ? root.cor.darker(30%) : toque.has-hover ? root.cor.brighter(25%) : root.cor;
+    txt := Text { text: root.texto; color: root.ativo ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; horizontal-alignment: center; vertical-alignment: center; }
+    toque := TouchArea { enabled: root.ativo; mouse-cursor: pointer; clicked => { root.clicado(); } }
+}
+
+// Campo de texto e seletor com a mesma altura dos botões
+component Campo inherits LineEdit {
+    height: Tam.controle;
+    font-size: Fonte.pequena;
+}
+
+// Lista de opções própria: só muda com clique (a do Slint muda com a rodinha do mouse,
+// e rolar a lousa por cima dela trocava o efeito sem querer)
+component Seletor inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: 0;
+    in property <string> texto: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+    in property <bool> enabled: true;
+    callback selected(string);
+    height: Tam.controle;
+    border-radius: Tam.raio;
+    border-width: Tam.borda;
+    border-color: Tema.borda;
+    background: !root.enabled ? #1a1f26 : area.has-hover ? Tema.botao.brighter(25%) : Tema.botao;
+    HorizontalLayout {
+        padding-left: Esp.p2;
+        padding-right: Esp.p2;
+        spacing: Esp.p2;
+        Text {
+            text: root.texto;
+            color: root.enabled ? Tema.texto : Tema.fraco;
+            font-size: Fonte.pequena;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: Tam.t8;
+                height: Esp.p1;
+                commands: "M 0 0 L 8 0 L 4 4 Z";
+                fill: Tema.fraco;
+            }
+        }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { lista.show(); }
+    }
+    lista := PopupWindow {
+        x: 0;
+        y: root.height;
+        width: max(root.width, Tam.t128);
+        Rectangle {
+            background: Tema.card;
+            border-radius: Tam.raio;
+            border-width: Tam.borda;
+            border-color: Tema.borda;
+            drop-shadow-blur: Esp.p2;
+            drop-shadow-color: #00000099;
+            VerticalLayout {
+                padding: Esp.p1;
+                for item[i] in root.model: Rectangle {
+                    height: Tam.controle;
+                    border-radius: Tam.raio;
+                    background: opcao.has-hover ? Tema.realce : i == root.current-index ? Tema.botao : transparent;
+                    Text {
+                        x: Esp.p2;
+                        height: parent.height;
+                        text: item;
+                        color: Tema.texto;
+                        font-size: Fonte.pequena;
+                        vertical-alignment: center;
+                    }
+                    opcao := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.current-index = i;
+                            root.selected(item);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Bolinha inherits Rectangle {
+    in property <color> cor;
+    callback clicado();
+    width: Tam.t16;
+    height: Tam.t16;
+    border-radius: Tam.t8;
+    background: root.cor;
+    border-width: t.has-hover ? 2 * Tam.borda : Tam.borda;
+    border-color: t.has-hover ? Tema.texto : Tema.borda;
+    t := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+}
+
+// Bolinha centralizada numa linha de 32
+component BolinhaLinha inherits VerticalLayout {
+    in property <color> cor;
+    callback clicado();
+    alignment: center;
+    Bolinha { cor: root.cor; clicado => { root.clicado(); } }
+}
+
+component Ponto inherits VerticalLayout {
+    in property <color> cor;
+    alignment: center;
+    Rectangle { width: Tam.t8; height: Tam.t8; border-radius: Esp.p1; background: root.cor; }
+}
+
+component Barra inherits Rectangle {
+    in property <float> fracao;
+    in property <color> cor: Tema.verde;
+    height: Tam.t8;
+    border-radius: Esp.p1;
+    background: Tema.borda;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.fracao, 0, 1);
+        height: parent.height;
+        border-radius: Esp.p1;
+        background: root.cor;
+    }
+}
+
+
+// Paleta de cores rápidas (6 bolinhas)
+component Paleta inherits HorizontalLayout {
+    callback escolheu(string);
+    spacing: Esp.p2;
+    BolinhaLinha { cor: #00ff00; clicado => { root.escolheu("00FF00"); } }
+    BolinhaLinha { cor: #ffffff; clicado => { root.escolheu("FFFFFF"); } }
+    BolinhaLinha { cor: #ff0000; clicado => { root.escolheu("FF0000"); } }
+    BolinhaLinha { cor: #0050ff; clicado => { root.escolheu("0050FF"); } }
+    BolinhaLinha { cor: #9b30ff; clicado => { root.escolheu("9B30FF"); } }
+    BolinhaLinha { cor: #ff8c00; clicado => { root.escolheu("FF8C00"); } }
+}
+
+
+// ---------------------------------------------------------------- barras flutuantes e menus
+
+// Fundo das barras e menus flutuantes (mesmo estilo em todo o app)
+component Flutuante inherits Rectangle {
+    background: Tema.flutuante;
+    border-radius: Tam.raio-card;
+    border-width: Tam.borda;
+    border-color: Tema.borda;
+    drop-shadow-blur: Esp.p3;
+    drop-shadow-offset-y: Esp.p1;
+    drop-shadow-color: Tema.sombra;
+}
+
+// Ícone desenhado em 16x16 (traço)
+component Icone inherits Path {
+    in property <color> cor: Tema.texto;
+    width: Tam.t16;
+    height: Tam.t16;
+    viewbox-width: 16;
+    viewbox-height: 16;
+    stroke: root.cor;
+    stroke-width: Tam.traco;
+    fill: transparent;
+}
+
+// Botão quadrado da barra (32x32), com estado "ligado"
+component BotaoBarra inherits Rectangle {
+    in property <bool> ligado: false;
+    callback clicado();
+    width: Tam.t32;
+    height: Tam.t32;
+    border-radius: Tam.raio;
+    background: root.ligado ? Tema.azul.transparentize(70%) : toque.has-hover ? Tema.realce : transparent;
+    toque := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+    @children
+}
+
+component SeparadorBarra inherits Rectangle {
+    width: Tam.borda;
+    height: Tam.t16;
+    background: Tema.borda;
+}
+
+// Item de menu com ícone
+component ItemMenu inherits Rectangle {
+    in property <string> texto;
+    in property <string> icone;
+    callback clicado();
+    height: Tam.controle;
+    border-radius: Tam.raio;
+    background: toque.has-hover ? Tema.realce : transparent;
+    HorizontalLayout {
+        padding-left: Esp.p2;
+        padding-right: Esp.p3;
+        spacing: Esp.p2;
+        VerticalLayout { alignment: center; Icone { commands: root.icone; cor: Tema.fraco; } }
+        Text { text: root.texto; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; }
+    }
+    toque := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+}
+
+// ---------------------------------------------------------------- iluminação
+
+
+// ---------------------------------------------------------------- lousa
+
+// Um card que pode ser arrastado pelo título e redimensionado pelas alças:
+// "|" à direita (largura) e "—" embaixo (altura). Posição e tamanho em células de 32 px.
+// Quadradinho com um número grande (janelas de detalhe)
+component Ladrilho inherits Rectangle {
+    in property <string> titulo;
+    in property <string> valor;
+    in property <string> sub;
+    in property <color> cor: Tema.texto;
+    horizontal-stretch: 1;
+    background: Tema.card;
+    border-radius: Tam.raio;
+    VerticalLayout {
+        padding: Esp.p2;
+        spacing: Esp.p1 / 2;
+        Text { text: root.titulo; color: Tema.fraco; font-size: Fonte.pequena * 0.85; font-weight: 700; letter-spacing: 1px; overflow: elide; }
+        Text { text: root.valor; color: root.cor; font-size: Fonte.grande; font-weight: 700; overflow: elide; }
+        if root.sub != "": Text { text: root.sub; color: Tema.fraco; font-size: Fonte.pequena; overflow: elide; }
+    }
+}
+
+// Gráfico de linhas dos últimos 5 minutos (os caminhos vêm prontos do Rust, numa caixa 300 x 60)
+component Grafico inherits Rectangle {
+    in property <string> a;
+    in property <string> b;
+    in property <color> cor-a: Tema.verde;
+    in property <color> cor-b: Tema.azul;
+    height: Tam.t64 + Esp.p3;
+    background: Tema.card;
+    border-radius: Tam.raio;
+    if root.b != "": Path {
+        x: Esp.p2; y: Esp.p2;
+        width: parent.width - Esp.p3; height: parent.height - Esp.p3;
+        viewbox-width: 300; viewbox-height: 60;
+        commands: root.b;
+        stroke: root.cor-b;
+        stroke-width: Tam.borda;
+        fill: transparent;
+    }
+    if root.a != "": Path {
+        x: Esp.p2; y: Esp.p2;
+        width: parent.width - Esp.p3; height: parent.height - Esp.p3;
+        viewbox-width: 300; viewbox-height: 60;
+        commands: root.a;
+        stroke: root.cor-a;
+        stroke-width: Tam.borda * 1.5;
+        fill: transparent;
+    }
+}
+
+component Legenda inherits HorizontalLayout {
+    in property <color> cor;
+    in property <string> texto;
+    spacing: Esp.p1;
+    VerticalLayout { alignment: center; Rectangle { width: Esp.p2; height: Esp.p2; border-radius: Esp.p1; background: root.cor; } }
+    Text { text: root.texto; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+}
+
+// Título de seção dentro das janelas de detalhe
+component Secao inherits VerticalLayout {
+    in property <string> texto;
+    spacing: Esp.p2;
+    padding-top: Esp.p1;
+    Rectangle { height: Tam.borda; background: Tema.borda; }
+    Text { text: root.texto; color: Tema.fraco; font-size: Fonte.pequena * 0.85; font-weight: 700; letter-spacing: 1px; }
+}
+
+// Linha da barra lateral: rótulo + valor numa linha só; clicar abre os detalhes
+component LinhaLateral inherits Rectangle {
+    in property <string> rotulo;
+    in property <bool> arrastando: false;
+    callback clicado();
+    callback agarrou();
+    callback arrastou(length);
+    callback soltou();
+    height: Tam.t32 + Esp.p1;
+    background: Tema.card;
+    border-radius: Tam.raio-card;
+    border-width: Tam.borda;
+    border-color: root.arrastando || toque.has-hover ? Tema.azul : Tema.borda;
+    toque := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+    HorizontalLayout {
+        padding-left: Esp.p2 + Esp.p1;
+        padding-right: Esp.p1;
+        spacing: Esp.p2;
+        Text { text: root.rotulo; width: Tam.t32 + Esp.p3; color: Tema.fraco; font-size: Fonte.pequena * 0.85; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: Esp.p2;
+            @children
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Tam.t16;
+                height: Tam.t16;
+                border-radius: Tam.raio;
+                background: pega.has-hover || root.arrastando ? Tema.realce : transparent;
+                for p in [{x: 0, y: 0}, {x: 1, y: 0}, {x: 0, y: 1}, {x: 1, y: 1}, {x: 0, y: 2}, {x: 1, y: 2}]: Rectangle {
+                    x: (4px + p.x * 6px) * Escala.k;
+                    y: (3px + p.y * 4px) * Escala.k;
+                    width: 2px * Escala.k;
+                    height: 2px * Escala.k;
+                    background: pega.has-hover || root.arrastando ? Tema.texto : Tema.fraco;
+                }
+                pega := TouchArea {
+                    mouse-cursor: move;
+                    moved => { root.arrastou(self.mouse-y - self.pressed-y); }
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.agarrou(); }
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.soltou(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Interruptor liga/desliga
+component Chave inherits Rectangle {
+    in-out property <bool> ligado;
+    in property <bool> ativo: true;
+    callback mudou(bool);
+    width: Tam.t32 + Esp.p2;
+    height: Tam.t16 + Esp.p1;
+    border-radius: self.height / 2;
+    background: !root.ativo ? Tema.borda : root.ligado ? Tema.botao-ok : Tema.botao;
+    animate background { duration: 150ms; }
+    Rectangle {
+        x: root.ligado ? parent.width - self.width - Esp.p1 / 2 : Esp.p1 / 2;
+        animate x { duration: 150ms; easing: ease-out; }
+        y: (parent.height - self.height) / 2;
+        width: parent.height - Esp.p1;
+        height: parent.height - Esp.p1;
+        border-radius: self.height / 2;
+        background: root.ligado ? Tema.texto : Tema.fraco;
+    }
+    TouchArea {
+        enabled: root.ativo;
+        mouse-cursor: pointer;
+        clicked => { root.ligado = !root.ligado; root.mudou(root.ligado); }
+    }
+}
+
+// Card da barra lateral: não muda de tamanho; a alça ⠿ no título arrasta pra mudar a ordem
+component CardLateral inherits Rectangle {
+    in property <string> titulo;
+    in property <string> canto;
+    in property <bool> arrastando: false;
+    callback agarrou();
+    callback arrastou(length);
+    callback soltou();
+    // card que abre alguma coisa ao clicar (periféricos)
+    in property <bool> clicavel: false;
+    // sem-sobra: o card tem só a altura do conteúdo
+    in property <bool> sem-sobra: false;
+    callback clicado();
+    background: Tema.card;
+    border-radius: Tam.raio-card;
+    border-width: Tam.borda;
+    border-color: root.arrastando ? Tema.azul : Tema.borda;
+    clip: true;
+    if root.clicavel: TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+    VerticalLayout {
+        padding: Esp.p3;
+        spacing: Esp.p2;
+        HorizontalLayout {
+            height: Tam.t16;
+            spacing: Esp.p2;
+            Text { text: root.titulo; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+            Text { text: root.canto; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; horizontal-alignment: right; overflow: elide; horizontal-stretch: 1; }
+            Rectangle {
+                width: Tam.t16;
+                height: Tam.t16;
+                border-radius: Tam.raio;
+                background: pega.has-hover || root.arrastando ? Tema.realce : transparent;
+                for p in [{x: 0, y: 0}, {x: 1, y: 0}, {x: 0, y: 1}, {x: 1, y: 1}, {x: 0, y: 2}, {x: 1, y: 2}]: Rectangle {
+                    x: (4px + p.x * 6px) * Escala.k;
+                    y: (3px + p.y * 4px) * Escala.k;
+                    width: 2px * Escala.k;
+                    height: 2px * Escala.k;
+                    background: pega.has-hover || root.arrastando ? Tema.texto : Tema.fraco;
+                }
+                pega := TouchArea {
+                    mouse-cursor: move;
+                    moved => { root.arrastou(self.mouse-y - self.pressed-y); }
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.agarrou(); }
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.soltou(); }
+                    }
+                }
+            }
+        }
+        @children
+        if !root.sem-sobra: Rectangle { }
+    }
+}
+
+component Bloco inherits Rectangle {
+    in property <int> num;
+    in property <Caixa> caixa;
+    // tamanho da célula da grade (a lousa estica pra preencher a janela)
+    in property <length> cw: Tam.t32;
+    in property <length> ch: Tam.t32;
+    in property <string> titulo;
+    in property <string> canto;
+    in property <bool> livre: false;
+    callback mover(int, int, int);
+    callback redimensionar(int, int, int);
+    callback previa(Caixa);
+    // deslocamento enquanto arrasta (some ao soltar)
+    property <length> dx: 0px;
+    property <length> dy: 0px;
+    property <length> dw: 0px;
+    property <length> dh: 0px;
+    property <bool> ativo: false;
+
+    pure function alvo() -> Caixa {
+        {
+            x: max(0, round((root.caixa.x * root.cw + root.dx) / root.cw)),
+            y: max(0, round((root.caixa.y * root.ch + root.dy) / root.ch)),
+            w: max(1, round((root.caixa.w * root.cw + root.dw) / root.cw)),
+            h: max(1, round((root.caixa.h * root.ch + root.dh) / root.ch)),
+        }
+    }
+    function soltar-posicao() {
+        root.mover(root.num, root.alvo().x, root.alvo().y);
+        root.dx = 0px;
+        root.dy = 0px;
+        root.ativo = false;
+    }
+    function soltar-tamanho() {
+        root.redimensionar(root.num, root.alvo().w, root.alvo().h);
+        root.dw = 0px;
+        root.dh = 0px;
+        root.ativo = false;
+    }
+
+    x: root.caixa.x * root.cw + root.dx;
+    y: root.caixa.y * root.ch + root.dy;
+    width: root.caixa.w * root.cw + root.dw;
+    height: root.caixa.h * root.ch + root.dh;
+    z: root.ativo ? 10 : 0;
+
+    Card {
+        x: 0;
+        y: 0;
+        width: parent.width - Esp.p3;
+        height: parent.height - Esp.p3;
+        titulo: root.titulo;
+        canto: root.canto;
+        livre: root.livre;
+        drop-shadow-blur: root.ativo ? Esp.p3 : 0px;
+        drop-shadow-color: #00000099;
+        @children
+    }
+
+    // sem título: os pontinhos mostram onde segurar pra mover o card
+    if root.titulo == "" && !root.livre: Rectangle {
+        x: parent.width - Esp.p3 - Esp.p3 - Tam.t16;
+        y: Esp.p3;
+        width: Tam.t16;
+        height: Tam.t16;
+        for d in [{x: 0, y: 0}, {x: 1, y: 0}, {x: 0, y: 1}, {x: 1, y: 1}, {x: 0, y: 2}, {x: 1, y: 2}]: Rectangle {
+            x: (4px + d.x * 6px) * Escala.k;
+            y: (3px + d.y * 4px) * Escala.k;
+            width: 2px * Escala.k;
+            height: 2px * Escala.k;
+            background: Tema.fraco;
+        }
+    }
+
+    // linha do título: segurar e arrastar
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width - Esp.p3;
+        // no card livre, só uma faixa fina no topo
+        height: root.livre ? Esp.p2 : Tam.t32 + Esp.p2;
+        mouse-cursor: move;
+        moved => {
+            root.ativo = true;
+            root.dx += self.mouse-x - self.pressed-x;
+            root.dy += self.mouse-y - self.pressed-y;
+            root.previa(root.alvo());
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up && root.ativo) { root.soltar-posicao(); }
+        }
+    }
+
+    // alça "|" de largura, no vão à direita
+    Rectangle {
+        x: parent.width - Esp.p3;
+        y: 0;
+        width: Esp.p3;
+        height: parent.height - Esp.p3;
+        Rectangle {
+            x: (parent.width - Esp.p1) / 2;
+            y: (parent.height - Tam.t32) / 2;
+            width: Esp.p1;
+            height: Tam.t32;
+            border-radius: Esp.p1;
+            background: alca-l.has-hover || alca-l.pressed ? Tema.azul : Tema.borda;
+        }
+        alca-l := TouchArea {
+            mouse-cursor: ew-resize;
+            moved => {
+                root.ativo = true;
+                root.dw += self.mouse-x - self.pressed-x;
+                root.previa(root.alvo());
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up && root.ativo) { root.soltar-tamanho(); }
+            }
+        }
+    }
+
+    // alça "—" de altura, no vão de baixo
+    Rectangle {
+        x: 0;
+        y: parent.height - Esp.p3;
+        width: parent.width - Esp.p3;
+        height: Esp.p3;
+        Rectangle {
+            x: (parent.width - Tam.t32) / 2;
+            y: (parent.height - Esp.p1) / 2;
+            width: Tam.t32;
+            height: Esp.p1;
+            border-radius: Esp.p1;
+            background: alca-a.has-hover || alca-a.pressed ? Tema.azul : Tema.borda;
+        }
+        alca-a := TouchArea {
+            mouse-cursor: ns-resize;
+            moved => {
+                root.ativo = true;
+                root.dh += self.mouse-y - self.pressed-y;
+                root.previa(root.alvo());
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up && root.ativo) { root.soltar-tamanho(); }
+            }
+        }
+    }
+}
+
+export component Painel inherits Window {
+    title: "Xiby Shield";
+    preferred-width: 1696px;
+    preferred-height: 960px;
+    min-width: 640px;
+    min-height: 480px;
+    background: Tema.fundo;
+    default-font-size: Fonte.normal;
+    icon: @image-url("../recursos/icone.png");
+    // tamanho de letra e controles acompanha a janela (1 = 1696x960)
+    property <float> escala: clamp(min(self.width / 1696px, self.height / 960px), 0.7, 3);
+    init => {
+        Escala.k = self.escala;
+        foco.focus();
+    }
+    in-out property <bool> tela-cheia: false;
+    callback tela-cheia-mudou(bool);
+    full-screen: root.tela-cheia;
+    changed escala => { Escala.k = self.escala; }
+
+    // ---------- CPU ----------
+    in property <bool> cpu-ok;
+    in property <string> cpu-nome;
+    in property <string> cpu-erro;
+    in property <int> cpu-temp;
+    in property <int> cpu-core-max;
+    in property <string> cpu-uso;
+    in property <string> cpu-watts;
+
+    // ---------- GPU ----------
+    in property <bool> gpu-ok;
+    in property <string> gpu-nome;
+    in property <int> gpu-temp;
+    in property <string> gpu-uso;
+    in property <string> gpu-vram;
+    in property <string> gpu-watts;
+    in property <string> gpu-fan;
+
+    // ---------- RAM ----------
+    in property <string> ram-txt;
+    in property <string> ram-total;
+    in property <float> ram-fracao;
+    in property <string> painel-ram;
+    in property <[AppRam]> apps;
+
+    // ---------- WSL ----------
+    in property <bool> wsl-ligado;
+    in property <string> wsl-txt;
+    in property <string> wsl-limite;
+    in property <float> wsl-fracao;
+    in property <string> wsl-status;
+    callback wsl-liberar();
+    callback wsl-desligar();
+    callback wsl-ligar();
+    // gaveta dos periféricos (abre pelo card da barra lateral)
+    in-out property <bool> perifericos-aberto: false;
+
+    // ---------- Spotify ----------
+    in property <bool> sp-logado;
+    in property <string> sp-status;
+    in property <bool> sp-tem-musica;
+    in property <string> sp-musica;
+    in property <string> sp-artista;
+    in property <image> sp-capa;
+    in property <bool> sp-tem-capa;
+    in property <bool> sp-tocando;
+    in property <float> sp-fracao;
+    in property <string> sp-tempo;
+    in property <string> sp-atual;
+    in property <string> sp-total;
+    in property <bool> sp-repetir;
+    in property <float> sp-volume;
+    in property <bool> sp-aleatorio;
+    in property <bool> sp-aqui;
+    in property <[string]> sp-playlists;
+    in property <[SpFaixa]> sp-resultados;
+    callback sp-entrar();
+    callback sp-sair();
+    callback sp-tocar-pausar();
+    callback sp-anterior();
+    callback sp-proxima();
+    callback sp-volume-mudou(float);
+    callback sp-aleatorio-mudou(bool);
+    callback sp-playlist(int);
+    callback sp-buscar(string);
+    callback sp-tocar-resultado(int);
+    callback sp-trazer();
+    callback sp-pular(float);
+    callback sp-repetir-mudou(bool);
+    // gaveta: 0 fila, 1 playlists, 2 álbuns, 3 busca
+    in-out property <bool> sp-gaveta-aberta: false;
+    in-out property <int> sp-aba: 0;
+    in property <[SpItem]> sp-itens;
+    in property <string> sp-aviso;
+    callback sp-gaveta(int);
+    callback sp-item-gaveta(int, int);
+    // saída de som do Windows
+    in property <[SaidaSom]> saidas;
+    in property <int> saida-tipo: 0;
+    callback escolher-saida(int);
+    callback saidas-abrir();
+    pure function icone-saida(t: int) -> string {
+        t == 1 ? "M 3 10 L 3 8 A 5 5 0 0 1 13 8 L 13 10 M 2 10 L 5 10 L 5 14 L 2 14 Z M 11 10 L 14 10 L 14 14 L 11 14 Z"
+        : t == 2 ? "M 4 5 L 12 5 A 3 3 0 0 1 15 8 L 15 10 A 2 2 0 0 1 11.5 11.5 L 10.5 10 L 5.5 10 L 4.5 11.5 A 2 2 0 0 1 1 10 L 1 8 A 3 3 0 0 1 4 5 Z M 4.5 6.5 L 4.5 8.5 M 3.5 7.5 L 5.5 7.5"
+        : "M 2 3 L 14 3 L 14 11 L 2 11 Z M 6 14 L 10 14 M 8 11 L 8 14"
+    }
+
+    // ---------- Jogos (Steam) ----------
+    in property <[Jogo]> jogos;
+    in property <bool> steam-aberta;
+    in property <int> steam-jogando;
+    in property <string> steam-status;
+    in-out property <bool> steam-fechar-ao-sair: true;
+    callback jogar(int);
+    callback steam-abrir();
+    callback steam-fechar();
+    callback steam-fechar-ao-sair-mudou(bool);
+
+    // ---------- Configurações ----------
+    in property <[string]> cfg-saidas: ["Padrão do Windows"];
+    in-out property <int> cfg-saida-idx: 0;
+    in-out property <int> cfg-wsl-idx: 2;
+    in-out property <bool> cfg-iniciar-windows: true;
+    callback cfg-abrir();
+    callback cfg-saida(int);
+    callback cfg-wsl(int);
+    callback cfg-iniciar-windows-mudou(bool);
+    callback cfg-restaurar-layout();
+    callback cfg-abrir-pasta();
+    // app próprio do Spotify (Client ID do developer.spotify.com)
+    in property <bool> sp-web-ligado;
+    in-out property <string> sp-web-id;
+    in property <string> sp-web-texto;
+    callback sp-web-entrar(string);
+    callback sp-web-painel();
+
+    // ---------- Janelas de detalhe ----------
+    // -1 nenhuma; 0 CPU, 1 GPU, 2 Memória, 3 WSL, 4 RAM por app, 5 Switch
+    in-out property <int> detalhe: -1;
+    callback detalhe-mudou(int);
+    function abrir-detalhe(d: int) { root.detalhe = d; root.detalhe-mudou(d); }
+    function fechar-detalhe() { root.detalhe = -1; root.detalhe-mudou(-1); }
+    in property <[int]> cpu-nucleos;
+    in property <string> cpu-graf-t;
+    in property <string> cpu-graf-u;
+    in property <string> cpu-min-max;
+    in property <string> gpu-graf-t;
+    in property <string> gpu-graf-u;
+    in property <string> gpu-limite: "—";
+    in property <string> gpu-clock: "—";
+    in property <float> gpu-vram-fracao;
+    in property <string> mem-graf;
+    in property <string> mem-usada;
+    in property <string> mem-livre;
+    in property <[ParteMem]> mem-partes;
+    in property <string> ram-maior;
+    in property <int> ram-acima;
+    in property <string> ram-soma;
+    in property <[AppTop]> apps-top;
+    callback fechar-app(string);
+    in property <string> wsl-graf-ram;
+    in property <string> wsl-graf-cpu;
+    in property <string> wsl-cpu: "—";
+    in property <string> wsl-desliga: "—";
+    in property <[Par]> wsl-procs;
+    in property <string> switch-ms: "—";
+    in property <int> switch-envios-hoje;
+    in property <[Par]> switch-historico;
+    callback switch-enviar-arquivo();
+
+    // ---------- Barra lateral ----------
+    // 0 CPU, 1 GPU, 2 Memória, 3 WSL, 4 RAM por app, 5 Switch
+    in property <[int]> ordem-lateral: [0, 1, 2, 3, 4, 5];
+    callback lateral-mover(int, int);
+    property <int> arr-origem: -1;
+    property <int> arr-atual: -1;
+    // cada linha arrastada (36 px + 8 de espaço) = uma posição
+    pure function alvo-lateral(dy: length) -> int {
+        max(0, min(root.ordem-lateral.length - 1, root.arr-origem + round(dy / (Tam.t32 + Esp.p2 + Esp.p1))))
+    }
+
+    // ---------- Iluminação ----------
+    in property <[LinhaRgb]> rgb-linhas;
+    in property <string> rgb-status;
+    in-out property <string> rgb-hex-todas: "00FF00";
+    callback rgb-peca(int, int, string, float, float);
+    callback rgb-todas(string);
+    callback rgb-reconectar();
+    // peça escolhida na lista do card Periféricos (-1 = todas as peças) e o estado dela
+    property <int> peca-sel: 3;
+    property <int> pc-ef;
+    property <string> pc-hex;
+    property <float> pc-brilho;
+    property <float> pc-vel;
+    function carregar-peca() {
+        if (root.peca-sel >= 0 && root.peca-sel < root.rgb-linhas.length) {
+            root.pc-ef = root.rgb-linhas[root.peca-sel].efeito;
+            root.pc-hex = root.rgb-linhas[root.peca-sel].hex;
+            root.pc-brilho = root.rgb-linhas[root.peca-sel].brilho;
+            root.pc-vel = root.rgb-linhas[root.peca-sel].velocidade;
+        }
+    }
+    function emitir-peca() { root.rgb-peca(root.peca-sel, root.pc-ef, root.pc-hex, root.pc-brilho, root.pc-vel); }
+    changed rgb-linhas => { root.carregar-peca(); }
+
+    // ---------- Teclado e mouse ----------
+    in property <string> hw-nome-mouse: "Mouse";
+    in property <string> hw-nome-teclado: "Teclado";
+    in property <bool> hw-mouse-ok;
+    in property <bool> hw-teclado-ok;
+    in property <int> hw-dpi;
+    in property <int> hw-polling;
+    in property <bool> hw-modo-jogo;
+    in property <string> hw-status;
+    in property <[MacroItem]> macros;
+    callback hw-dpi-escolhido(int);
+    callback hw-polling-escolhido(int);
+    callback hw-modo-jogo-mudou(bool);
+    callback macro-nova(string, string);
+    callback macro-apagar(int);
+
+    // ---------- Switch ----------
+    in property <bool> switch-online;
+    in property <string> switch-endereco;
+    in property <string> switch-status;
+    in property <[Envio]> envios;
+    callback enviar(int);
+
+    // ---------- Git ----------
+    in property <[Repo]> repos;
+    in property <string> repos-status;
+    callback atualizar-repos();
+    callback abrir-repo(string);
+    callback abrir-repo-code(string);
+
+    // ---------- Post-its ----------
+    in property <[PostIt]> postits;
+    callback postit-novo();
+    callback postit-editado(int, string);
+    callback postit-apagar(int);
+    callback postit-cor(int);
+    callback postit-estilo(int, string, int);
+    callback postit-duplicar(int);
+    callback postit-novo-em(length, length);
+    callback postit-mover(int, length, length);
+    callback postit-tamanho(int, length, length);
+    callback postit-frente(int);
+
+    // ---------- Lousa ----------
+    in property <[Caixa]> caixas;
+    in property <int> lousa-colunas: 45;
+    in property <int> lousa-linhas: 29;
+    callback mover-caixa(int, int, int);
+    callback redimensionar-caixa(int, int, int);
+    // células da grade: a lousa sempre ocupa todo o espaço que sobra
+    property <length> cw: quadro.width / max(1, root.lousa-colunas);
+    property <length> ch: quadro.height / max(1, root.lousa-linhas);
+    property <Caixa> fantasma;
+    property <bool> mostra-fantasma: false;
+
+    pure function cor-temp(t: int) -> color {
+        t <= 0 ? Tema.fraco : t < 65 ? Tema.verde : t < 80 ? Tema.amarelo : Tema.vermelho
+    }
+
+    // F11 liga e desliga a tela cheia; Esc sai dela
+    foco := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape && (root.detalhe >= 0 || root.perifericos-aberto)) {
+                root.fechar-detalhe();
+                root.perifericos-aberto = false;
+                return accept;
+            }
+            if (e.text == Key.F11) {
+                root.tela-cheia = !root.tela-cheia;
+                root.tela-cheia-mudou(root.tela-cheia);
+                return accept;
+            }
+            if (e.text == Key.Escape && root.tela-cheia) {
+                root.tela-cheia = false;
+                root.tela-cheia-mudou(false);
+                return accept;
+            }
+            reject
+        }
+    // ===== Barra lateral fixa (só mostra; a alça ⠿ muda a ordem) =====
+    HorizontalLayout {
+    VerticalLayout {
+        width: Tam.t192 + Esp.p3;
+        padding-left: Esp.p3;
+        padding-top: Esp.p3;
+        padding-bottom: Esp.p3;
+        spacing: Esp.p2;
+        // botão de configurações, acima dos cards fixos
+        HorizontalLayout {
+            height: Tam.t16 + Esp.p2;
+            spacing: Esp.p2;
+            BotaoBarra {
+                width: Tam.t16 + Esp.p2;
+                height: Tam.t16 + Esp.p2;
+                clicado => { root.cfg-abrir(); janela-cfg.show(); }
+                Icone {
+                    x: Esp.p1; y: Esp.p1;
+                    commands: "M 10.5 8 A 2.5 2.5 0 1 1 5.5 8 A 2.5 2.5 0 1 1 10.5 8 M 8 1.5 L 8 3.5 M 8 12.5 L 8 14.5 M 1.5 8 L 3.5 8 M 12.5 8 L 14.5 8 M 3.4 3.4 L 4.8 4.8 M 11.2 11.2 L 12.6 12.6 M 3.4 12.6 L 4.8 11.2 M 11.2 4.8 L 12.6 3.4";
+                    cor: Tema.fraco;
+                }
+                janela-cfg := PopupWindow {
+                    x: 0;
+                    y: Tam.t16 + Esp.p2 + Esp.p1;
+                    width: Tam.t384;
+                    close-policy: close-on-click-outside;
+                    Flutuante {
+                        VerticalLayout {
+                            padding: Esp.p3;
+                            spacing: Esp.p2;
+                            Text { text: "Configurações"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
+                            Rotulo { text: "SPOTIFY"; height: Tam.t16; }
+                            Linha {
+                                Rotulo { text: "saída de som"; width: Tam.t96; }
+                                Seletor {
+                                    width: Tam.t256 - Esp.p3;
+                                    model: root.cfg-saidas;
+                                    current-index <=> root.cfg-saida-idx;
+                                    selected => { root.cfg-saida(self.current-index); }
+                                }
+                            }
+                            Rotulo { text: "\"Padrão do Windows\" acompanha a troca de saída (headset, monitor...)."; wrap: word-wrap; }
+                            Rotulo { text: "APP PRÓPRIO (opcional): busca, álbuns e fila sem o limite do Spotify"; wrap: word-wrap; }
+                            Linha {
+                                Campo { horizontal-stretch: 1; text <=> root.sp-web-id; placeholder-text: "Client ID do seu app"; }
+                                Botao { texto: root.sp-web-ligado ? "Reconectar" : "Conectar"; cor: Tema.botao-ok; clicado => { root.sp-web-entrar(root.sp-web-id); } }
+                            }
+                            Text { text: root.sp-web-texto; color: root.sp-web-ligado ? Tema.verde : Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap; }
+                            Text {
+                                text: "Como criar: no painel do Spotify, \"Create app\", marque Web API e coloque a Redirect URI http://127.0.0.1:8898/login. Copie o Client ID pra cá.";
+                                color: Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap;
+                            }
+                            Linha {
+                                Botao { texto: "Abrir painel do Spotify"; clicado => { root.sp-web-painel(); } }
+                                Botao { texto: "Sair da conta do Spotify"; clicado => { root.sp-sair(); janela-cfg.close(); } }
+                            }
+                            Rectangle { height: Tam.borda; background: Tema.borda; }
+                            Rotulo { text: "WSL"; height: Tam.t16; }
+                            Linha {
+                                Rotulo { text: "desligar parado"; width: Tam.t96; }
+                                Seletor {
+                                    width: Tam.t128;
+                                    model: ["nunca", "após 5 min", "após 15 min", "após 30 min", "após 60 min"];
+                                    current-index <=> root.cfg-wsl-idx;
+                                    selected => { root.cfg-wsl(self.current-index); }
+                                }
+                            }
+                            Rectangle { height: Tam.borda; background: Tema.borda; }
+                            Rotulo { text: "JANELA"; height: Tam.t16; }
+                            CheckBox {
+                                text: "Abrir com o Windows (na bandeja)";
+                                checked <=> root.cfg-iniciar-windows;
+                                toggled => { root.cfg-iniciar-windows-mudou(self.checked); }
+                            }
+                            CheckBox {
+                                text: "Tela cheia (F11)";
+                                checked: root.tela-cheia;
+                                toggled => { root.tela-cheia = self.checked; root.tela-cheia-mudou(self.checked); }
+                            }
+                            Linha {
+                                Botao { texto: "Restaurar layout"; clicado => { root.cfg-restaurar-layout(); janela-cfg.close(); } }
+                                Botao { texto: "Abrir pasta de dados"; clicado => { root.cfg-abrir-pasta(); janela-cfg.close(); } }
+                            }
+                        }
+                    }
+                }
+            }
+            Text { text: "Xiby Shield"; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+        }
+        // os cards esticam pra preencher a altura; se não couberem, a lateral rola em vez de cortar
+        lateral-rola := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: lista-lateral.height;
+            lista-lateral := VerticalLayout {
+                width: parent.width;
+                height: max(lateral-rola.visible-height, self.min-height);
+                spacing: Esp.p2;
+                alignment: start;
+                for k[i] in root.ordem-lateral: VerticalLayout {
+                    // RAM por app ocupa o espaço que sobra; os outros são uma linha só
+                    // RAM por app tem a altura dos itens que mostra
+                    vertical-stretch: 0;
+                    if k == 4: CardLateral {
+                        vertical-stretch: 0;
+                        sem-sobra: true;
+                        titulo: "RAM POR APP";
+                        clicavel: true;
+                        clicado => { root.abrir-detalhe(4); }
+                        arrastando: root.arr-atual == i;
+                        agarrou => { root.arr-origem = i; root.arr-atual = i; }
+                        arrastou(dy) => {
+                            if (root.arr-origem >= 0 && root.alvo-lateral(dy) != root.arr-atual) {
+                                root.lateral-mover(root.arr-atual, root.alvo-lateral(dy));
+                                root.arr-atual = root.alvo-lateral(dy);
+                            }
+                        }
+                        soltou => { root.arr-origem = -1; root.arr-atual = -1; }
+                        VerticalLayout {
+                            spacing: Esp.p2;
+                            for a in root.apps: VerticalLayout {
+                                spacing: Esp.p1;
+                                HorizontalLayout {
+                                    height: Tam.t16;
+                                    Text { text: a.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; }
+                                    Rectangle { }
+                                    Text { text: a.mb + " MB"; color: a.alerta ? Tema.vermelho : Tema.texto; font-size: Fonte.pequena; font-weight: a.alerta ? 700 : 400; vertical-alignment: center; }
+                                }
+                                Barra { fracao: a.limite > 0 ? a.mb / a.limite : 0; cor: a.alerta ? Tema.vermelho : Tema.azul; }
+                            }
+                        }
+                    }
+                    if k != 4: LinhaLateral {
+                        rotulo: k == 0 ? "CPU" : k == 1 ? "GPU" : k == 2 ? "MEM" : k == 3 ? "WSL" : k == 5 ? "SWITCH" : "PERIF.";
+                        arrastando: root.arr-atual == i;
+                        clicado => {
+                            if (k == 6) { root.perifericos-aberto = true; } else { root.abrir-detalhe(k); }
+                        }
+                        agarrou => { root.arr-origem = i; root.arr-atual = i; }
+                        arrastou(dy) => {
+                            if (root.arr-origem >= 0 && root.alvo-lateral(dy) != root.arr-atual) {
+                                root.lateral-mover(root.arr-atual, root.alvo-lateral(dy));
+                                root.arr-atual = root.alvo-lateral(dy);
+                            }
+                        }
+                        soltou => { root.arr-origem = -1; root.arr-atual = -1; }
+                        // CPU e GPU: temperatura, consumo e uso
+                        if k == 0: Text { text: root.cpu-ok ? root.cpu-temp + "°C" : "—"; color: root.cor-temp(root.cpu-temp); font-size: Fonte.normal; font-weight: 700; vertical-alignment: center; }
+                        if k == 0: Rotulo { text: root.cpu-watts; }
+                        if k == 1: Text { text: root.gpu-ok ? root.gpu-temp + "°C" : "—"; color: root.cor-temp(root.gpu-temp); font-size: Fonte.normal; font-weight: 700; vertical-alignment: center; }
+                        if k == 1: Rotulo { text: root.gpu-watts; }
+                        // memória: GB e barra
+                        if k == 2: Text { text: root.mem-usada; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; vertical-alignment: center; }
+                        if k == 2: Rotulo { text: "GB"; }
+                        if k == 2: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Barra { fracao: root.ram-fracao; cor: root.ram-fracao > 0.85 ? Tema.vermelho : root.ram-fracao > 0.7 ? Tema.amarelo : Tema.verde; }
+                        }
+                        // WSL: RAM e interruptor
+                        if k == 3: Text { text: root.wsl-ligado ? root.wsl-txt : "desligado"; color: root.wsl-ligado ? Tema.texto : Tema.fraco; font-size: Fonte.normal; font-weight: root.wsl-ligado ? 700 : 400; vertical-alignment: center; }
+                        // Switch: bolinha + FTP
+                        if k == 5: Ponto { cor: root.switch-online ? Tema.verde : Tema.vermelho; }
+                        if k == 5: Text { text: "FTP"; color: root.switch-online ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+                        // periféricos: a cor de cada peça
+                        if k == 6: HorizontalLayout {
+                            spacing: Esp.p1;
+                            for l in root.rgb-linhas: VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: Esp.p3 * 0.75;
+                                    height: Esp.p3 * 0.75;
+                                    border-radius: Esp.p3;
+                                    background: !l.ok ? Tema.borda : l.efeito == l.efeitos.length - 1 ? Tema.borda : l.so-verde ? #00ff00 : l.usa-cor[l.efeito] ? l.cor : @linear-gradient(90deg, #ff4d4d 0%, #3ddc4a 50%, #58a6ff 100%);
+                                }
+                            }
+                        }
+                        if k != 2: Rectangle { }
+                        if k == 0: Rotulo { text: root.cpu-uso; }
+                        if k == 1: Rotulo { text: root.gpu-uso; }
+                        if k == 3: VerticalLayout {
+                            alignment: center;
+                            Chave {
+                                ligado: root.wsl-ligado;
+                                mudou(v) => { if (v) { root.wsl-ligar(); } else { root.wsl-desligar(); } }
+                            }
+                        }
+                        if k == 5: Rotulo { text: root.switch-online ? "online" : "offline"; }
+                        if k == 6: Rotulo { text: "›"; }
+                    }
+                }
+            }
+        }
+    }
+
+    // ===== Lousa: cada card é um bloco numa grade de 32 px =====
+    Rectangle {
+        horizontal-stretch: 1;
+
+        quadro := Rectangle {
+            x: Esp.p3;
+            y: Esp.p3;
+            width: parent.width - Esp.p3;
+            height: parent.height - Esp.p3;
+
+            // contorno de onde o bloco vai encaixar
+            if root.mostra-fantasma: Rectangle {
+                x: root.fantasma.x * root.cw;
+                y: root.fantasma.y * root.ch;
+                width: root.fantasma.w * root.cw - Esp.p3;
+                height: root.fantasma.h * root.ch - Esp.p3;
+                border-radius: Tam.raio-card;
+                border-width: Tam.borda;
+                border-color: Tema.azul;
+                background: #58a6ff14;
+            }
+
+            Bloco {
+                num: 0;
+                caixa: root.caixas[0];
+                cw: root.cw;
+                ch: root.ch;
+                mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
+                redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
+                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                titulo: "";
+                livre: true;
+                if !root.sp-logado: VerticalLayout {
+                    padding: Esp.p3;
+                    spacing: Esp.p2;
+                    Text { text: "SPOTIFY"; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; }
+                    Text {
+                        text: "O Xiby vira um aparelho do Spotify (aparece no app do celular também). Precisa da conta Premium.";
+                        color: Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap;
+                    }
+                    Linha {
+                        Botao { texto: "Entrar no Spotify"; cor: Tema.botao-ok; clicado => { root.sp-entrar(); } }
+                    }
+                    Rotulo { text: root.sp-status; height: Tam.t16; }
+                    Rectangle { }
+                }
+                // capa grande à esquerda, controles ao lado, alça na borda direita abre a gaveta
+                if root.sp-logado: Rectangle {
+                    clip: true;
+                    HorizontalLayout {
+                        spacing: Esp.p3;
+                        Rectangle {
+                            width: parent.height;
+                            background: Tema.realce;
+                            clip: true;
+                            if root.sp-tem-capa: Image { width: parent.width; height: parent.height; source: root.sp-capa; image-fit: cover; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            padding-top: Esp.p3;
+                            padding-bottom: Esp.p2;
+                            // espaço pra alça
+                            padding-right: Tam.t32 + Esp.p2;
+                            spacing: Esp.p1;
+                            Text { text: root.sp-tem-musica ? root.sp-musica : "Nada tocando aqui"; color: Tema.texto; font-size: Fonte.normal * 1.15; font-weight: 700; overflow: elide; }
+                            Text {
+                                text: root.sp-tem-musica ? root.sp-artista + "  ·  " + root.sp-status : root.sp-status;
+                                color: Tema.fraco; font-size: Fonte.pequena; overflow: elide;
+                            }
+                            Rectangle { }
+                            // barra: clicar ou arrastar pula pra aquele ponto
+                            barra-musica := Rectangle {
+                                height: Tam.t16;
+                                property <float> previa: -1;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Barra {
+                                        height: Esp.p1;
+                                        fracao: barra-musica.previa >= 0 ? barra-musica.previa : root.sp-fracao;
+                                        cor: pula.has-hover || barra-musica.previa >= 0 ? Tema.verde.brighter(30%) : Tema.verde;
+                                    }
+                                }
+                                pula := TouchArea {
+                                    enabled: root.sp-tem-musica;
+                                    mouse-cursor: pointer;
+                                    moved => { barra-musica.previa = clamp(self.mouse-x / self.width, 0, 1); }
+                                    pointer-event(e) => {
+                                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                                            barra-musica.previa = clamp(self.mouse-x / self.width, 0, 1);
+                                        }
+                                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && barra-musica.previa >= 0) {
+                                            root.sp-pular(barra-musica.previa);
+                                            barra-musica.previa = -1;
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                height: Tam.t16;
+                                Rotulo { text: root.sp-atual; }
+                                Rectangle { }
+                                Rotulo { text: root.sp-total; }
+                            }
+                            Rectangle { }
+                            HorizontalLayout {
+                                spacing: Esp.p1;
+                                BotaoBarra {
+                                    clicado => { root.sp-aleatorio-mudou(!root.sp-aleatorio); }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: "M 2 4 L 5 4 L 11 12 L 14 12 M 2 12 L 5 12 L 11 4 L 14 4 M 12 2 L 14 4 L 12 6 M 12 10 L 14 12 L 12 14"; cor: root.sp-aleatorio ? Tema.verde : Tema.fraco; }
+                                }
+                                BotaoBarra {
+                                    clicado => { root.sp-anterior(); }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: "M 12 3 L 5 8 L 12 13 Z M 4 3 L 4 13"; }
+                                }
+                                BotaoBarra {
+                                    clicado => { root.sp-tocar-pausar(); }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: root.sp-tocando ? "M 5 3 L 5 13 M 11 3 L 11 13" : "M 4 2 L 13 8 L 4 14 Z"; }
+                                }
+                                BotaoBarra {
+                                    clicado => { root.sp-proxima(); }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: "M 4 3 L 11 8 L 4 13 Z M 12 3 L 12 13"; }
+                                }
+                                BotaoBarra {
+                                    clicado => { root.sp-repetir-mudou(!root.sp-repetir); }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: "M 3 8 L 3 5 L 12 5 M 10 3 L 12 5 L 10 7 M 13 8 L 13 11 L 4 11 M 6 9 L 4 11 L 6 13"; cor: root.sp-repetir ? Tema.verde : Tema.fraco; }
+                                }
+                                Rectangle { }
+                                // saída de som do Windows: o ícone mostra a atual
+                                BotaoBarra {
+                                    clicado => { root.saidas-abrir(); menu-saida.show(); }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: root.icone-saida(root.saida-tipo); cor: Tema.verde; }
+                                    menu-saida := PopupWindow {
+                                        x: Tam.t32 - Tam.t256;
+                                        y: -(root.saidas.length * Tam.controle + Esp.p3 + Tam.t16 + Esp.p2);
+                                        width: Tam.t256;
+                                        Flutuante {
+                                            VerticalLayout {
+                                                padding: Esp.p1;
+                                                Rotulo { text: "  Saída de som do Windows"; height: Tam.t16 + Esp.p2; }
+                                                for o[i] in root.saidas: Rectangle {
+                                                    height: Tam.controle;
+                                                    border-radius: Tam.raio;
+                                                    background: ts.has-hover ? Tema.realce : transparent;
+                                                    HorizontalLayout {
+                                                        padding-left: Esp.p2;
+                                                        padding-right: Esp.p2;
+                                                        spacing: Esp.p2;
+                                                        VerticalLayout { alignment: center; Icone { commands: root.icone-saida(o.tipo); cor: o.ativa ? Tema.verde : Tema.fraco; } }
+                                                        Text { text: o.nome; color: o.ativa ? Tema.verde : Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                                        if o.ativa: VerticalLayout { alignment: center; Icone { commands: "M 3 8 L 6.5 11.5 L 13 4.5"; cor: Tema.verde; } }
+                                                    }
+                                                    ts := TouchArea { mouse-cursor: pointer; clicked => { root.escolher-saida(i); menu-saida.close(); } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icone { commands: "M 2 6 L 5 6 L 9 3 L 9 13 L 5 10 L 2 10 Z M 11 6 Q 13 8 11 10"; cor: Tema.fraco; }
+                                }
+                                Slider {
+                                    width: Tam.t96;
+                                    minimum: 0;
+                                    maximum: 100;
+                                    value: root.sp-volume;
+                                    released(v) => { root.sp-volume-mudou(v); }
+                                }
+                            }
+                        }
+                    }
+
+                    // alça na borda: fila, playlists e álbuns
+                    Rectangle {
+                        x: parent.width - self.width;
+                        width: Tam.t32 - Esp.p2;
+                        background: ta.has-hover ? Tema.realce : #1b2028;
+                        border-width: Tam.borda;
+                        border-color: Tema.borda;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: Esp.p3;
+                            for c in ["M 10 3 L 5 8 L 10 13", "M 2 4 L 14 4 M 2 8 L 14 8 M 2 12 L 14 12", "M 2 4 L 11 4 M 2 8 L 11 8 M 2 12 L 7 12 M 13 6 L 13 12 M 13 12 A 2 2 0 1 1 13 11.9", "M 14 8 A 6 6 0 1 1 2 8 A 6 6 0 1 1 14 8 M 9.5 8 A 1.5 1.5 0 1 1 6.5 8 A 1.5 1.5 0 1 1 9.5 8"]: HorizontalLayout {
+                                alignment: center;
+                                Icone { commands: c; cor: ta.has-hover ? Tema.texto : Tema.fraco; }
+                            }
+                        }
+                        ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.sp-gaveta-aberta = true; root.sp-gaveta(root.sp-aba); }
+                        }
+                    }
+
+                    // a gaveta desliza da direita por cima dos controles
+                    Rectangle {
+                        x: root.sp-gaveta-aberta ? parent.width * 0.4 : parent.width;
+                        width: parent.width * 0.6;
+                        animate x { duration: 250ms; easing: ease-out; }
+                        background: #1b2028;
+                        border-width: Tam.borda;
+                        border-color: Tema.borda;
+                        // engole os cliques que não caíram em nada da gaveta
+                        TouchArea { }
+                        VerticalLayout {
+                            padding: Esp.p2;
+                            spacing: Esp.p1;
+                            HorizontalLayout {
+                                height: Tam.controle;
+                                spacing: Esp.p1;
+                                for nome[a] in ["Fila", "Playlists", "Álbuns", "Buscar"]: Rectangle {
+                                    min-width: tt-aba.preferred-width + Esp.p3;
+                                    border-radius: Tam.raio;
+                                    background: root.sp-aba == a ? Tema.botao : transparent;
+                                    tt-aba := Text { text: nome; color: root.sp-aba == a ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.sp-aba = a; root.sp-gaveta(a); } }
+                                }
+                                Rectangle { }
+                                BotaoBarra {
+                                    clicado => { root.sp-gaveta-aberta = false; }
+                                    Icone { x: Esp.p2; y: Esp.p2; commands: "M 6 3 L 11 8 L 6 13"; cor: Tema.fraco; }
+                                }
+                            }
+                            if root.sp-aba == 3: Campo {
+                                placeholder-text: "Buscar música e apertar Enter";
+                                accepted(t) => { root.sp-buscar(t); }
+                            }
+                            if root.sp-aviso != "": Rotulo { text: root.sp-aviso; height: Tam.t32; horizontal-alignment: center; }
+                            ListView {
+                                vertical-stretch: 1;
+                                for it[i] in root.sp-itens: Rectangle {
+                                    height: Tam.controle;
+                                    border-radius: Tam.raio;
+                                    background: tit.has-hover ? Tema.realce : transparent;
+                                    HorizontalLayout {
+                                        padding-left: Esp.p1;
+                                        padding-right: Esp.p3;
+                                        spacing: Esp.p2;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: Tam.t32 - Esp.p2;
+                                                height: Tam.t32 - Esp.p2;
+                                                border-radius: Tam.raio;
+                                                background: Tema.realce;
+                                                clip: true;
+                                                if it.tem-capa: Image { width: parent.width; height: parent.height; source: it.capa; image-fit: cover; }
+                                            }
+                                        }
+                                        Text { text: it.nome; color: it.atual ? Tema.verde : Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        Text { text: it.sub; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; max-width: Tam.t128; }
+                                    }
+                                    tit := TouchArea { mouse-cursor: pointer; clicked => { root.sp-item-gaveta(root.sp-aba, i); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Bloco {
+                num: 1;
+                caixa: root.caixas[1];
+                cw: root.cw;
+                ch: root.ch;
+                mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
+                redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
+                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                titulo: "JOGOS";
+                canto: root.steam-status;
+                if root.jogos.length == 0: Text { text: "Nenhum jogo instalado na Steam."; color: Tema.fraco; font-size: Fonte.normal; }
+                grade := Flickable {
+                    vertical-stretch: 1;
+                    // quadradinhos no formato da capa da Steam (460x215)
+                    property <int> colunas: max(1, floor((self.width + Esp.p2) / (Tam.t192 + Esp.p2)));
+                    property <length> lado: (self.width - (self.colunas - 1) * Esp.p2) / self.colunas;
+                    property <length> alto: self.lado * 215 / 460;
+                    content-height: ceil(root.jogos.length / self.colunas) * (self.alto + Esp.p2);
+                    for j[i] in root.jogos: Rectangle {
+                        x: mod(i, grade.colunas) * (grade.lado + Esp.p2);
+                        y: floor(i / grade.colunas) * (grade.alto + Esp.p2);
+                        width: grade.lado;
+                        height: grade.alto;
+                        border-radius: Tam.raio;
+                        background: Tema.realce;
+                        clip: true;
+                        if j.tem-capa: Image { width: parent.width; height: parent.height; source: j.capa; image-fit: cover; }
+                        if !j.tem-capa: Text {
+                            x: Esp.p2; width: parent.width - Esp.p3;
+                            text: j.nome; color: Tema.texto; font-size: Fonte.normal; wrap: word-wrap; vertical-alignment: center;
+                        }
+                        // faixa com o nome ao passar o mouse
+                        if toque.has-hover: Rectangle {
+                            y: parent.height - Tam.t32;
+                            height: Tam.t32;
+                            background: #000000b0;
+                            Text { x: Esp.p2; width: parent.width - Esp.p3; text: j.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; }
+                        }
+                        Rectangle {
+                            border-radius: Tam.raio;
+                            border-width: root.steam-jogando == j.appid || toque.has-hover ? Tam.traco : 0px;
+                            border-color: root.steam-jogando == j.appid ? Tema.verde : Tema.azul;
+                        }
+                        toque := TouchArea { mouse-cursor: pointer; clicked => { root.jogar(j.appid); } }
+                    }
+                }
+                Linha {
+                    Botao { texto: "Abrir Steam"; clicado => { root.steam-abrir(); } }
+                    Botao { texto: "Fechar Steam"; ativo: root.steam-aberta; clicado => { root.steam-fechar(); } }
+                    CheckBox {
+                        text: "Fechar a Steam quando sair do jogo";
+                        checked <=> root.steam-fechar-ao-sair;
+                        toggled => { root.steam-fechar-ao-sair-mudou(self.checked); }
+                    }
+                }
+            }
+
+            Bloco {
+                num: 2;
+                caixa: root.caixas[2];
+                cw: root.cw;
+                ch: root.ch;
+                mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
+                redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
+                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                // sem título: o card inteiro é a lousa (arraste pela faixa de cima ou pelos pontinhos)
+                titulo: "";
+                notas-quadro := Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+                    // dois cliques no vazio criam um post-it ali
+                    TouchArea {
+                        double-clicked => { root.postit-novo-em(self.mouse-x / Escala.k, self.mouse-y / Escala.k); }
+                    }
+                    if root.postits.length == 0: Text {
+                        text: "Clique duas vezes pra criar um lembrete";
+                        color: Tema.fraco;
+                        font-size: Fonte.normal;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    for p[i] in root.postits: nota := Rectangle {
+                        // deslocamento enquanto arrasta ou estica (some ao soltar)
+                        property <length> dx: 0px;
+                        property <length> dy: 0px;
+                        property <length> dw: 0px;
+                        property <length> dh: 0px;
+                        property <bool> mexendo: false;
+                        x: max(0px, p.x * Escala.k + self.dx);
+                        y: max(0px, p.y * Escala.k + self.dy);
+                        width: max(Tam.t96, p.w * Escala.k + self.dw);
+                        height: max(Tam.t96, p.h * Escala.k + self.dh);
+                        z: self.mexendo ? 100000 : p.z;
+                        background: p.cor;
+                        border-radius: Tam.raio;
+                        drop-shadow-blur: self.mexendo ? Esp.p3 : Esp.p2;
+                        drop-shadow-offset-y: self.mexendo ? Esp.p1 : 0px;
+                        drop-shadow-color: #00000080;
+                            // qual paleta da barra está aberta: 0 nenhuma, 1 papel, 2 texto
+                            property <int> paleta: 0;
+
+                            // fica embaixo do texto: o campo de texto ignora o botão direito e ele chega aqui
+                            TouchArea {
+                                pointer-event(e) => {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                        paleta = 0;
+                                        barra.show();
+                                    }
+                                }
+                            }
+                            // faixa de cima: segurar e arrastar (clicar já traz pra frente)
+                            TouchArea {
+                                y: 0;
+                                height: Tam.t16 + Esp.p2 * 2;
+                                mouse-cursor: move;
+                                moved => {
+                                    nota.mexendo = true;
+                                    nota.dx += self.mouse-x - self.pressed-x;
+                                    nota.dy += self.mouse-y - self.pressed-y;
+                                }
+                                pointer-event(e) => {
+                                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.postit-frente(i); }
+                                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && nota.mexendo) {
+                                        root.postit-mover(i, max(0px, p.x * Escala.k + nota.dx) / Escala.k, max(0px, p.y * Escala.k + nota.dy) / Escala.k);
+                                        nota.dx = 0px;
+                                        nota.dy = 0px;
+                                        nota.mexendo = false;
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                padding: Esp.p2;
+                                spacing: Esp.p1;
+                                HorizontalLayout {
+                                    height: Tam.t16;
+                                    alignment: end;
+                                    Rectangle {
+                                        width: Tam.t16;
+                                        border-radius: Tam.raio;
+                                        background: tx.has-hover ? #00000030 : transparent;
+                                        Text { text: "×"; color: #1b1b1b; font-size: Fonte.normal; }
+                                        tx := TouchArea { mouse-cursor: pointer; clicked => { root.postit-apagar(i); } }
+                                    }
+                                }
+                                TextInput {
+                                    text: p.texto;
+                                    color: p.cor-texto;
+                                    font-size: p.tamanho * Escala.k;
+                                    font-weight: p.negrito ? 700 : 400;
+                                    font-italic: p.italico;
+                                    letter-spacing: p.espacamento * Escala.k;
+                                    horizontal-alignment: p.alinhamento == 1 ? TextHorizontalAlignment.center : p.alinhamento == 2 ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    vertical-alignment: p.vertical == 1 ? TextVerticalAlignment.center : p.vertical == 2 ? TextVerticalAlignment.bottom : TextVerticalAlignment.top;
+                                    wrap: word-wrap;
+                                    single-line: false;
+                                    vertical-stretch: 1;
+                                    edited => { root.postit-editado(i, self.text); }
+                                }
+                            }
+
+                            // canto de baixo à direita: esticar
+                            Rectangle {
+                                x: parent.width - Tam.t16;
+                                y: parent.height - Tam.t16;
+                                width: Tam.t16;
+                                height: Tam.t16;
+                                Path {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    viewbox-width: 16;
+                                    viewbox-height: 16;
+                                    commands: "M 14 6 L 6 14 M 14 10 L 10 14";
+                                    stroke: estica.has-hover || nota.mexendo ? #00000090 : #00000040;
+                                    stroke-width: Tam.borda * 1.5;
+                                }
+                                estica := TouchArea {
+                                    mouse-cursor: nwse-resize;
+                                    moved => {
+                                        nota.mexendo = true;
+                                        nota.dw += self.mouse-x - self.pressed-x;
+                                        nota.dh += self.mouse-y - self.pressed-y;
+                                    }
+                                    pointer-event(e) => {
+                                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.postit-frente(i); }
+                                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && nota.mexendo) {
+                                            root.postit-tamanho(i, max(Tam.t96, p.w * Escala.k + nota.dw) / Escala.k, max(Tam.t96, p.h * Escala.k + nota.dh) / Escala.k);
+                                            nota.dw = 0px;
+                                            nota.dh = 0px;
+                                            nota.mexendo = false;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // barra de estilo (estilo Miro), aparece em cima do post-it
+                            barra := PopupWindow {
+                                x: 0;
+                                y: -(Tam.t64 + Esp.p2);
+                                close-policy: close-on-click-outside;
+                                Flutuante {
+                                    VerticalLayout {
+                                        padding: Esp.p1;
+                                        spacing: Esp.p1;
+                                        HorizontalLayout {
+                                            spacing: Esp.p1;
+                                            alignment: start;
+                                            // cor do papel
+                                            BotaoBarra {
+                                                ligado: paleta == 1;
+                                                clicado => { paleta = paleta == 1 ? 0 : 1; }
+                                                Rectangle { width: Tam.t16; height: Tam.t16; border-radius: Tam.t8; background: p.cor; border-width: Tam.borda; border-color: Tema.fraco; }
+                                            }
+                                            VerticalLayout { alignment: center; SeparadorBarra { } }
+                                            // tamanho com setas
+                                            HorizontalLayout {
+                                                spacing: 0px;
+                                                Rectangle {
+                                                    width: Tam.t32;
+                                                    Text { text: round(p.tamanho / 1px); color: Tema.texto; font-size: Fonte.pequena; }
+                                                }
+                                                VerticalLayout {
+                                                    width: Tam.t16;
+                                                    Rectangle {
+                                                        height: Tam.t16;
+                                                        border-radius: Tam.raio;
+                                                        background: mais.has-hover ? Tema.realce : transparent;
+                                                        Icone { width: Tam.t8; height: Tam.t8; viewbox-width: 8; viewbox-height: 8; commands: "M 1 6 L 4 2 L 7 6"; }
+                                                        mais := TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "tamanho-mais", 0); } }
+                                                    }
+                                                    Rectangle {
+                                                        height: Tam.t16;
+                                                        border-radius: Tam.raio;
+                                                        background: menos.has-hover ? Tema.realce : transparent;
+                                                        Icone { width: Tam.t8; height: Tam.t8; viewbox-width: 8; viewbox-height: 8; commands: "M 1 2 L 4 6 L 7 2"; }
+                                                        menos := TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "tamanho-menos", 0); } }
+                                                    }
+                                                }
+                                            }
+                                            VerticalLayout { alignment: center; SeparadorBarra { } }
+                                            BotaoBarra {
+                                                ligado: p.negrito;
+                                                clicado => { root.postit-estilo(i, "negrito", p.negrito ? 0 : 1); }
+                                                Text { text: "B"; color: Tema.texto; font-size: Fonte.normal; font-weight: 800; }
+                                            }
+                                            BotaoBarra {
+                                                ligado: p.italico;
+                                                clicado => { root.postit-estilo(i, "italico", p.italico ? 0 : 1); }
+                                                Text { text: "I"; color: Tema.texto; font-size: Fonte.normal; font-italic: true; font-family: "Georgia"; }
+                                            }
+                                            // alinhamento horizontal (alterna esquerda → centro → direita)
+                                            BotaoBarra {
+                                                clicado => { root.postit-estilo(i, "alinhamento", Math.mod(p.alinhamento + 1, 3)); }
+                                                Icone {
+                                                    commands: p.alinhamento == 1 ? "M 2 4 L 14 4 M 4 8 L 12 8 M 3 12 L 13 12" : p.alinhamento == 2 ? "M 2 4 L 14 4 M 6 8 L 14 8 M 4 12 L 14 12" : "M 2 4 L 14 4 M 2 8 L 10 8 M 2 12 L 12 12";
+                                                }
+                                            }
+                                            // posição vertical (alterna topo → meio → base)
+                                            BotaoBarra {
+                                                clicado => { root.postit-estilo(i, "vertical", Math.mod(p.vertical + 1, 3)); }
+                                                Icone {
+                                                    commands: p.vertical == 1 ? "M 5 4 L 11 4 M 2 8 L 14 8 M 5 12 L 11 12" : p.vertical == 2 ? "M 5 6 L 11 6 M 5 9 L 11 9 M 2 14 L 14 14" : "M 2 2 L 14 2 M 5 7 L 11 7 M 5 10 L 11 10";
+                                                }
+                                            }
+                                            // espaçamento entre letras (alterna 0 → 1 → 2 → 4)
+                                            BotaoBarra {
+                                                ligado: p.espacamento > 0px;
+                                                clicado => { root.postit-estilo(i, "espacamento", p.espacamento == 0px ? 1 : p.espacamento == 1px ? 2 : p.espacamento == 2px ? 4 : 0); }
+                                                Icone { commands: "M 1 8 L 15 8 M 4 5 L 1 8 L 4 11 M 12 5 L 15 8 L 12 11"; }
+                                            }
+                                            // cor do texto
+                                            BotaoBarra {
+                                                ligado: paleta == 2;
+                                                clicado => { paleta = paleta == 2 ? 0 : 2; }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    spacing: 0px;
+                                                    Text { text: "A"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; horizontal-alignment: center; }
+                                                    Rectangle { height: Esp.p1; width: Tam.t16; x: Esp.p2; border-radius: Tam.borda; background: p.cor-texto; }
+                                                }
+                                            }
+                                            VerticalLayout { alignment: center; SeparadorBarra { } }
+                                            BotaoBarra {
+                                                clicado => { root.postit-duplicar(i); barra.close(); }
+                                                Icone { commands: "M 6 6 L 14 6 L 14 14 L 6 14 Z M 2 10 L 2 2 L 10 2"; }
+                                            }
+                                            BotaoBarra {
+                                                clicado => { barra.close(); root.postit-apagar(i); }
+                                                Icone { cor: Tema.vermelho; commands: "M 2 4 L 14 4 M 6 4 L 6 2 L 10 2 L 10 4 M 4 4 L 5 14 L 11 14 L 12 4"; }
+                                            }
+                                        }
+                                        // paleta aberta (papel ou texto)
+                                        if paleta == 1: HorizontalLayout {
+                                            padding: Esp.p2;
+                                            spacing: Esp.p2;
+                                            alignment: start;
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #fff475;
+                                                border-width: p.indice-papel == 0 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-papel == 0 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 0); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #ffb3c7;
+                                                border-width: p.indice-papel == 1 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-papel == 1 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 1); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #a7f3a1;
+                                                border-width: p.indice-papel == 2 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-papel == 2 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 2); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #9fd8ff;
+                                                border-width: p.indice-papel == 3 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-papel == 3 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 3); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #ffcc80;
+                                                border-width: p.indice-papel == 4 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-papel == 4 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 4); } }
+                                            }
+                                        }
+                                        if paleta == 2: HorizontalLayout {
+                                            padding: Esp.p2;
+                                            spacing: Esp.p2;
+                                            alignment: start;
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #1b1b1b;
+                                                border-width: p.indice-texto == 0 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 0 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 0); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #4a4a4a;
+                                                border-width: p.indice-texto == 1 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 1 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 1); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #ffffff;
+                                                border-width: p.indice-texto == 2 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 2 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 2); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #c62828;
+                                                border-width: p.indice-texto == 3 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 3 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 3); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #1565c0;
+                                                border-width: p.indice-texto == 4 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 4 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 4); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #2e7d32;
+                                                border-width: p.indice-texto == 5 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 5 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 5); } }
+                                            }
+                                            Rectangle {
+                                                width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
+                                                background: #6a1b9a;
+                                                border-width: p.indice-texto == 6 ? Tam.traco : Tam.borda;
+                                                border-color: p.indice-texto == 6 ? Tema.azul : Tema.borda;
+                                                TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 6); } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                }
+            }
+
+            Bloco {
+                num: 3;
+                caixa: root.caixas[3];
+                cw: root.cw;
+                ch: root.ch;
+                mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
+                redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
+                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                titulo: "PROJETOS · GIT";
+                canto: root.repos-status;
+                Linha {
+                    Botao { texto: "Atualizar"; clicado => { root.atualizar-repos(); } }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for r in root.repos: Rectangle {
+                        height: Tam.controle;
+                        background: tr.has-hover ? Tema.realce : transparent;
+                        border-radius: Tam.raio;
+                        // esquerdo abre a pasta; direito mostra o menu
+                        HorizontalLayout {
+                            padding-left: Esp.p2;
+                            padding-right: Esp.p2;
+                            spacing: Esp.p2;
+                            Ponto { cor: r.erro ? Tema.vermelho : (r.pendentes > 0 || r.frente > 0) ? Tema.amarelo : Tema.verde; }
+                            Text { text: r.nome; color: Tema.texto; font-size: Fonte.normal; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: r.branch; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; max-width: Tam.t128; }
+                            Text {
+                                text: (r.pendentes > 0 ? "±" + r.pendentes + " " : "") + (r.frente > 0 ? "↑" + r.frente + " " : "") + (r.atras > 0 ? "↓" + r.atras : "");
+                                color: Tema.amarelo; font-size: Fonte.pequena; vertical-alignment: center;
+                            }
+                        }
+                        tr := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.abrir-repo(r.nome); }
+                            pointer-event(e) => {
+                                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                    menu-x = self.mouse-x;
+                                    menu-repo.show();
+                                }
+                            }
+                        }
+                        property <length> menu-x: 0px;
+                        menu-repo := PopupWindow {
+                            x: min(menu-x, parent.width - Tam.t192);
+                            y: parent.height;
+                            Flutuante {
+                                width: Tam.t192;
+                                VerticalLayout {
+                                    padding: Esp.p1;
+                                    ItemMenu {
+                                        texto: "Abrir com VS Code";
+                                        icone: "M 5 4 L 1 8 L 5 12 M 11 4 L 15 8 L 11 12";
+                                        clicado => { root.abrir-repo-code(r.nome); menu-repo.close(); }
+                                    }
+                                    ItemMenu {
+                                        texto: "Abrir pasta";
+                                        icone: "M 1 4 L 6 4 L 8 6 L 15 6 L 15 13 L 1 13 Z";
+                                        clicado => { root.abrir-repo(r.nome); menu-repo.close(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+            // ===== Periféricos: janela no meio da tela, igual às outras =====
+        if root.perifericos-aberto: Rectangle {
+            background: #00000080;
+            TouchArea { clicked => { root.perifericos-aberto = false; } }
+        }
+        if root.perifericos-aberto: Rectangle {
+            width: min(parent.width - Esp.p4, Tam.t384 * 2);
+            height: min(parent.height - Esp.p4, Tam.t384 * 1.25);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Tema.flutuante;
+            border-radius: Tam.raio-card;
+            border-width: Tam.borda;
+            border-color: Tema.borda;
+            drop-shadow-blur: Esp.p4;
+            drop-shadow-color: #000000a0;
+            clip: true;
+            // engole os cliques de dentro
+            TouchArea { }
+            VerticalLayout {
+                padding: Esp.p3;
+                spacing: Esp.p3;
+                HorizontalLayout {
+                    height: Tam.t32;
+                    spacing: Esp.p2;
+                    Text { text: "PERIFÉRICOS"; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+                    Text { text: root.rgb-status; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    BotaoBarra {
+                        clicado => { root.perifericos-aberto = false; }
+                        Icone { x: Esp.p2; y: Esp.p2; commands: "M 4 4 L 12 12 M 12 4 L 4 12"; cor: Tema.fraco; }
+                    }
+                }
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: Esp.p3;
+                        // ---- lista das peças
+                        VerticalLayout {
+                            // encolhe junto com o card (até 40% da largura)
+                            width: min(Tam.t192 + Tam.t32, parent.width * 0.4);
+                            spacing: Esp.p1;
+                            for l[i] in root.rgb-linhas: Rectangle {
+                                height: Tam.controle;
+                                border-radius: Tam.raio;
+                                background: root.peca-sel == i ? Tema.realce : tl.has-hover ? #1b2028 : transparent;
+                                border-width: root.peca-sel == i ? Tam.borda : 0px;
+                                border-color: Tema.azul;
+                                HorizontalLayout {
+                                    padding-left: Esp.p2;
+                                    padding-right: Esp.p2;
+                                    spacing: Esp.p2;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: Esp.p3 * 0.75;
+                                            height: Esp.p3 * 0.75;
+                                            border-radius: Esp.p3;
+                                            background: !l.ok ? Tema.borda : l.efeito == l.efeitos.length - 1 ? Tema.borda : l.so-verde ? #00ff00 : l.usa-cor[l.efeito] ? l.cor : @linear-gradient(90deg, #ff4d4d 0%, #3ddc4a 50%, #58a6ff 100%);
+                                        }
+                                    }
+                                    Text { text: l.nome; color: l.ok ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                    Text {
+                                        text: l.tipo == 3 && root.hw-dpi > 0 ? root.hw-dpi + " dpi" : l.efeitos[l.efeito];
+                                        color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center;
+                                    }
+                                }
+                                tl := TouchArea { mouse-cursor: pointer; clicked => { root.peca-sel = i; root.carregar-peca(); } }
+                            }
+                            Rectangle {
+                                height: Tam.controle;
+                                border-radius: Tam.raio;
+                                background: root.peca-sel == -1 ? Tema.realce : tt.has-hover ? #1b2028 : transparent;
+                                border-width: root.peca-sel == -1 ? Tam.borda : 0px;
+                                border-color: Tema.azul;
+                                Text { x: Esp.p2; text: "Todas as peças"; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+                                tt := TouchArea { mouse-cursor: pointer; clicked => { root.peca-sel = -1; } }
+                            }
+                            Rectangle { }
+                        }
+                        Rectangle { width: Tam.borda; background: Tema.borda; }
+                        // ---- ajustes da peça escolhida
+                        if root.peca-sel == -1: VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: Esp.p2;
+                            Text { text: "Todas as peças"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
+                            Linha {
+                                Paleta { escolheu(h) => { root.rgb-hex-todas = h; root.rgb-todas(h); } }
+                                Campo { width: Tam.t96; text <=> root.rgb-hex-todas; placeholder-text: "RRGGBB"; accepted(t) => { root.rgb-todas(t); } }
+                            }
+                            Linha {
+                                Botao { texto: "Aplicar em todas"; cor: Tema.botao-ok; clicado => { root.rgb-todas(root.rgb-hex-todas); } }
+                                Botao { texto: "Procurar peças"; clicado => { root.rgb-reconectar(); } }
+                            }
+                            Rectangle { }
+                        }
+                        if root.peca-sel >= 0 && root.peca-sel < root.rgb-linhas.length: ScrollView {
+                            horizontal-stretch: 1;
+                            // rola quando o card fica baixo demais pra mostrar tudo
+                            content-width: self.visible-width;
+                            content-height: max(self.visible-height, detalhe.preferred-height);
+                            detalhe := VerticalLayout {
+                            width: parent.width;
+                            // espaço pra barra de rolagem não ficar em cima dos botões
+                            padding-right: Esp.p3;
+                            padding-bottom: Esp.p2;
+                            spacing: Esp.p2;
+                            Text { text: root.rgb-linhas[root.peca-sel].nome; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; overflow: elide; }
+                            // efeitos em botõezinhos: quebram em quantas linhas precisar
+                            grade-ef := Rectangle {
+                                property <int> n: root.rgb-linhas[root.peca-sel].efeitos.length;
+                                property <int> colunas: max(1, min(self.n, floor((self.width + Esp.p1) / (Tam.t96 + Tam.t16 + Esp.p1))));
+                                property <length> lc: (self.width - (self.colunas - 1) * Esp.p1) / self.colunas;
+                                height: ceil(self.n / self.colunas) * (Tam.controle + Esp.p1) - Esp.p1;
+                                for e[j] in root.rgb-linhas[root.peca-sel].efeitos: Rectangle {
+                                    x: mod(j, grade-ef.colunas) * (grade-ef.lc + Esp.p1);
+                                    y: floor(j / grade-ef.colunas) * (Tam.controle + Esp.p1);
+                                    width: grade-ef.lc;
+                                    height: Tam.controle;
+                                    border-radius: Tam.raio;
+                                    background: root.pc-ef == j ? #1f3a5c : tef.has-hover ? Tema.botao.brighter(25%) : Tema.botao;
+                                    Text {
+                                        x: Esp.p1; width: parent.width - Esp.p2;
+                                        text: e; color: root.pc-ef == j ? #9fd0ff : Tema.texto; font-size: Fonte.pequena;
+                                        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                                    }
+                                    tef := TouchArea {
+                                        enabled: root.rgb-linhas[root.peca-sel].ok;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.pc-ef = j; root.emitir-peca(); }
+                                    }
+                                }
+                            }
+                            if root.rgb-linhas[root.peca-sel].usa-cor[root.pc-ef] && !root.rgb-linhas[root.peca-sel].so-verde: Linha {
+                                Paleta { escolheu(h) => { root.pc-hex = h; root.emitir-peca(); } }
+                                Campo { width: Tam.t96; text: root.pc-hex; placeholder-text: "RRGGBB"; accepted(t) => { root.pc-hex = t; root.emitir-peca(); } }
+                            }
+                            if root.rgb-linhas[root.peca-sel].tem-brilho: Linha {
+                                Rotulo { text: root.rgb-linhas[root.peca-sel].so-verde ? "intensidade" : "brilho"; width: Tam.t96; }
+                                Slider { width: Tam.t192; minimum: 0; maximum: 100; value: root.pc-brilho; changed(v) => { root.pc-brilho = v; root.emitir-peca(); } }
+                                Rotulo { text: round(root.pc-brilho) + "%"; width: Tam.t32; }
+                            }
+                            if root.rgb-linhas[root.peca-sel].usa-vel[root.pc-ef]: Linha {
+                                Rotulo { text: "velocidade"; width: Tam.t96; }
+                                Slider { width: Tam.t192; minimum: 0; maximum: 100; value: root.pc-vel; changed(v) => { root.pc-vel = v; root.emitir-peca(); } }
+                                Rectangle { width: Tam.t32; }
+                            }
+                            // mouse: DPI e polling
+                            if root.rgb-linhas[root.peca-sel].tipo == 3: Linha {
+                                Rotulo { text: "DPI"; width: Tam.t96; }
+                                Seletor {
+                                    width: Tam.t96;
+                                    enabled: root.hw-mouse-ok;
+                                    model: ["400", "800", "1200", "1600", "2400", "3200", "6400"];
+                                    texto: root.hw-dpi > 0 ? "" + root.hw-dpi : "—";
+                                    selected(v) => { root.hw-dpi-escolhido(v.to-float()); }
+                                }
+                                Rotulo { text: "polling"; }
+                                Seletor {
+                                    width: Tam.t96;
+                                    enabled: root.hw-mouse-ok;
+                                    model: ["125 Hz", "500 Hz", "1000 Hz"];
+                                    texto: root.hw-polling > 0 ? root.hw-polling + " Hz" : "—";
+                                    selected(v) => { root.hw-polling-escolhido(self.current-index == 0 ? 125 : self.current-index == 1 ? 500 : 1000); }
+                                }
+                            }
+                            // teclado: modo jogo e macros
+                            if root.rgb-linhas[root.peca-sel].tipo == 2: Linha {
+                                CheckBox {
+                                    text: "Modo jogo (bloqueia a tecla Windows)";
+                                    enabled: root.hw-teclado-ok;
+                                    checked: root.hw-modo-jogo;
+                                    toggled => { root.hw-modo-jogo-mudou(self.checked); }
+                                }
+                            }
+                            if root.rgb-linhas[root.peca-sel].tipo == 2: VerticalLayout {
+                                spacing: Esp.p1;
+                                Rotulo { text: "MACROS · atalho que digita um texto ou aperta teclas"; height: Tam.t16; }
+                                VerticalLayout {
+                                    spacing: Esp.p1;
+                                    if root.macros.length == 0: Rotulo { text: "nenhuma macro ainda"; height: Tam.t16; }
+                                    for m[k] in root.macros: Linha {
+                                        Text { text: m.atalho; color: Tema.azul; width: Tam.t96; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; }
+                                        Text { text: m.texto; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        Rectangle {
+                                            width: Tam.t32;
+                                            Text { text: "×"; font-size: Fonte.normal; color: tm.has-hover ? Tema.vermelho : Tema.fraco; }
+                                            tm := TouchArea { mouse-cursor: pointer; clicked => { root.macro-apagar(k); } }
+                                        }
+                                    }
+                                }
+                                Linha {
+                                    novo-atalho := Campo { width: Tam.t128; placeholder-text: "Ctrl+Alt+1"; }
+                                    novo-texto := Campo { horizontal-stretch: 1; placeholder-text: "texto, {enter}, {ctrl+c}, {espera 200}"; }
+                                    Botao {
+                                        texto: "+";
+                                        cor: Tema.botao-ok;
+                                        clicado => {
+                                            root.macro-nova(novo-atalho.text, novo-texto.text);
+                                            novo-atalho.text = "";
+                                            novo-texto.text = "";
+                                        }
+                                    }
+                                }
+                            }
+                            if root.rgb-linhas[root.peca-sel].tipo != 2: Rectangle { }
+                            }
+                        }
+                    }
+            }
+        }
+            // ===== Janela de detalhes (CPU, GPU, Memória, WSL, RAM por app, Switch) =====
+        if root.detalhe >= 0: Rectangle {
+            background: #00000080;
+            TouchArea { clicked => { root.fechar-detalhe(); } }
+            Rectangle {
+                width: min(parent.width - Esp.p4, Tam.t384 * 1.4);
+                height: min(parent.height - Esp.p4, conteudo.preferred-height);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: Tema.flutuante;
+                border-radius: Tam.raio-card;
+                border-width: Tam.borda;
+                border-color: Tema.borda;
+                drop-shadow-blur: Esp.p4;
+                drop-shadow-color: #000000a0;
+                clip: true;
+                // engole os cliques de dentro
+                TouchArea { }
+                conteudo := VerticalLayout {
+                    padding: Esp.p3;
+                    spacing: Esp.p2 + Esp.p1;
+                    // ---- título
+                    HorizontalLayout {
+                        height: Tam.t32;
+                        spacing: Esp.p2;
+                        Text {
+                            text: root.detalhe == 0 ? "CPU" : root.detalhe == 1 ? "GPU" : root.detalhe == 2 ? "MEMÓRIA" : root.detalhe == 3 ? "WSL" : root.detalhe == 4 ? "RAM POR APP" : "SWITCH";
+                            color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.detalhe == 0 ? root.cpu-nome : root.detalhe == 1 ? root.gpu-nome : root.detalhe == 2 ? "Xiby usando " + root.painel-ram : root.detalhe == 3 ? root.wsl-status : root.detalhe == 4 ? "os 8 que mais usam" : "FTP " + root.switch-endereco;
+                            color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+                        }
+                        if root.detalhe == 3: VerticalLayout {
+                            alignment: center;
+                            Chave { ligado: root.wsl-ligado; mudou(v) => { if (v) { root.wsl-ligar(); } else { root.wsl-desligar(); } } }
+                        }
+                        BotaoBarra {
+                            clicado => { root.fechar-detalhe(); }
+                            Icone { x: Esp.p2; y: Esp.p2; commands: "M 4 4 L 12 12 M 12 4 L 4 12"; cor: Tema.fraco; }
+                        }
+                    }
+
+                    // ---- CPU
+                    if root.detalhe == 0: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: "PACOTE"; valor: root.cpu-temp + "°"; cor: root.cor-temp(root.cpu-temp); }
+                        Ladrilho { titulo: "MAIS QUENTE"; valor: root.cpu-core-max + "°"; cor: root.cor-temp(root.cpu-core-max); }
+                        Ladrilho { titulo: "USO"; valor: root.cpu-uso; }
+                        Ladrilho { titulo: "CONSUMO"; valor: root.cpu-watts; }
+                    }
+                    if root.detalhe == 0: Grafico { a: root.cpu-graf-t; b: root.cpu-graf-u; cor-a: Tema.verde; cor-b: Tema.azul; }
+                    if root.detalhe == 0: HorizontalLayout {
+                        spacing: Esp.p3;
+                        Legenda { cor: Tema.verde; texto: "temperatura"; }
+                        Legenda { cor: Tema.azul; texto: "uso"; }
+                        Rectangle { }
+                        Rotulo { text: root.cpu-min-max; }
+                    }
+                    if root.detalhe == 0: Secao { texto: "NÚCLEOS"; }
+                    if root.detalhe == 0: HorizontalLayout {
+                        spacing: Esp.p1;
+                        for t in root.cpu-nucleos: Rectangle {
+                            height: Tam.t32;
+                            horizontal-stretch: 1;
+                            background: Tema.card;
+                            border-radius: Tam.raio;
+                            Text { text: t + "°"; color: root.cor-temp(t); font-size: Fonte.pequena; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    // ---- GPU
+                    if root.detalhe == 1: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: "NÚCLEO"; valor: root.gpu-temp + "°"; cor: root.cor-temp(root.gpu-temp); }
+                        Ladrilho { titulo: "USO"; valor: root.gpu-uso; }
+                        Ladrilho { titulo: "CONSUMO"; valor: root.gpu-watts; }
+                        Ladrilho { titulo: "FAN"; valor: root.gpu-fan; }
+                    }
+                    if root.detalhe == 1: Grafico { a: root.gpu-graf-t; b: root.gpu-graf-u; cor-a: Tema.verde; cor-b: Tema.amarelo; }
+                    if root.detalhe == 1: HorizontalLayout {
+                        spacing: Esp.p3;
+                        Legenda { cor: Tema.verde; texto: "temperatura"; }
+                        Legenda { cor: Tema.amarelo; texto: "uso"; }
+                        Rectangle { }
+                        Rotulo { text: "5 min"; }
+                    }
+                    if root.detalhe == 1: Secao { texto: "DETALHES"; }
+                    if root.detalhe == 1: VerticalLayout {
+                        spacing: Esp.p2;
+                        HorizontalLayout { Rotulo { text: "VRAM"; } Rectangle { } Text { text: root.gpu-vram; color: Tema.texto; font-size: Fonte.pequena; } }
+                        Barra { fracao: root.gpu-vram-fracao; cor: Tema.azul; }
+                        HorizontalLayout { Rotulo { text: "Limite de consumo"; } Rectangle { } Text { text: root.gpu-limite; color: Tema.texto; font-size: Fonte.pequena; } }
+                        HorizontalLayout { Rotulo { text: "Clock núcleo / memória"; } Rectangle { } Text { text: root.gpu-clock; color: Tema.texto; font-size: Fonte.pequena; } }
+                    }
+
+                    // ---- Memória
+                    if root.detalhe == 2: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: "EM USO"; valor: root.mem-usada + " GB"; cor: root.ram-fracao > 0.85 ? Tema.vermelho : root.ram-fracao > 0.7 ? Tema.amarelo : Tema.texto; sub: root.ram-total; }
+                        Ladrilho { titulo: "LIVRE"; valor: root.mem-livre + " GB"; cor: Tema.verde; }
+                        Ladrilho { titulo: "XIBY SHIELD"; valor: root.painel-ram; }
+                    }
+                    if root.detalhe == 2: Grafico { a: root.mem-graf; cor-a: Tema.vermelho; }
+                    if root.detalhe == 2: Secao { texto: "QUEM ESTÁ USANDO"; }
+                    if root.detalhe == 2: Rectangle {
+                        height: Tam.t16 - Esp.p1;
+                        border-radius: Tam.raio;
+                        background: Tema.borda;
+                        clip: true;
+                        HorizontalLayout {
+                            alignment: start;
+                            for m in root.mem-partes: Rectangle { width: parent.width * m.fracao; background: m.cor; }
+                        }
+                    }
+                    if root.detalhe == 2: VerticalLayout {
+                        spacing: Esp.p1;
+                        for m in root.mem-partes: HorizontalLayout {
+                            height: Tam.t16 + Esp.p1;
+                            Legenda { cor: m.cor; texto: m.nome; }
+                            Rectangle { }
+                            Text { text: m.texto; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; }
+                        }
+                    }
+
+                    // ---- WSL
+                    if root.detalhe == 3: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: "RAM"; valor: root.wsl-ligado ? root.wsl-txt : "—"; sub: root.wsl-limite; }
+                        Ladrilho { titulo: "CPU"; valor: root.wsl-ligado ? root.wsl-cpu : "—"; }
+                        Ladrilho { titulo: "DESLIGA EM"; valor: root.wsl-desliga; }
+                    }
+                    if root.detalhe == 3: Grafico { a: root.wsl-graf-ram; b: root.wsl-graf-cpu; cor-a: Tema.azul; cor-b: Tema.amarelo; }
+                    if root.detalhe == 3: HorizontalLayout {
+                        spacing: Esp.p3;
+                        Legenda { cor: Tema.azul; texto: "RAM"; }
+                        Legenda { cor: Tema.amarelo; texto: "CPU"; }
+                        Rectangle { }
+                        Rotulo { text: "5 min"; }
+                    }
+                    if root.detalhe == 3: Secao { texto: "RODANDO AGORA"; }
+                    if root.detalhe == 3 && !root.wsl-ligado: Rotulo { text: "O WSL está desligado."; height: Tam.t16; }
+                    if root.detalhe == 3 && root.wsl-ligado && root.wsl-procs.length == 0: Rotulo { text: "lendo…"; height: Tam.t16; }
+                    if root.detalhe == 3 && root.wsl-ligado: VerticalLayout {
+                        spacing: Esp.p1;
+                        for p in root.wsl-procs: HorizontalLayout {
+                            height: Tam.t16 + Esp.p1;
+                            Text { text: p.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: p.valor; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+                        }
+                    }
+                    if root.detalhe == 3: Linha {
+                        Botao { texto: "Liberar cache"; ativo: root.wsl-ligado; clicado => { root.wsl-liberar(); } }
+                        Rotulo { text: "desligar parado: " + (root.cfg-wsl-idx == 0 ? "nunca" : root.cfg-wsl-idx == 1 ? "5 min" : root.cfg-wsl-idx == 2 ? "15 min" : root.cfg-wsl-idx == 3 ? "30 min" : "60 min"); }
+                    }
+
+                    // ---- RAM por app
+                    if root.detalhe == 4: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: "MAIOR"; valor: root.ram-maior; }
+                        Ladrilho { titulo: "ACIMA DO LIMITE"; valor: root.ram-acima; cor: root.ram-acima > 0 ? Tema.vermelho : Tema.verde; }
+                        Ladrilho { titulo: "SOMA DOS 8"; valor: root.ram-soma; }
+                    }
+                    if root.detalhe == 4: VerticalLayout {
+                        spacing: Esp.p2;
+                        for a in root.apps-top: VerticalLayout {
+                            spacing: Esp.p1;
+                            HorizontalLayout {
+                                height: Tam.controle;
+                                spacing: Esp.p2;
+                                Text { text: a.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                Text {
+                                    text: a.limite > 0 ? a.mb + " / " + a.limite + " MB" : a.mb + " MB";
+                                    color: a.alerta ? Tema.vermelho : Tema.texto; font-size: Fonte.pequena; font-weight: a.alerta ? 700 : 400; vertical-alignment: center;
+                                }
+                                // só os apps que você acompanha (e o WSL) têm botão: fechar o Explorer ou o sistema não faz sentido
+                                if a.limite > 0 || a.chave == "wsl": Botao { texto: a.chave == "wsl" ? "desligar" : "fechar"; clicado => { root.fechar-app(a.chave); } }
+                            }
+                            Barra {
+                                fracao: a.limite > 0 ? a.mb / a.limite : (root.apps-top.length > 0 ? a.mb / max(1, root.apps-top[0].mb) : 0);
+                                cor: a.alerta ? Tema.vermelho : Tema.azul;
+                            }
+                        }
+                    }
+
+                    // ---- Switch
+                    if root.detalhe == 5: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: "STATUS"; valor: root.switch-online ? "online" : "offline"; cor: root.switch-online ? Tema.verde : Tema.vermelho; }
+                        Ladrilho { titulo: "RESPOSTA"; valor: root.switch-ms; }
+                        Ladrilho { titulo: "ENVIOS HOJE"; valor: root.switch-envios-hoje; }
+                    }
+                    if root.detalhe == 5: Linha {
+                        Botao { texto: "Enviar arquivo…"; cor: Tema.botao-ok; ativo: root.switch-online; clicado => { root.switch-enviar-arquivo(); } }
+                        Rotulo { text: ".nro vai pra /switch/, o resto pra raiz do SD"; }
+                    }
+                    if root.detalhe == 5: Rotulo { text: root.switch-status; height: Tam.t16; overflow: elide; }
+                    if root.detalhe == 5: Secao { texto: "ÚLTIMOS ENVIOS"; }
+                    if root.detalhe == 5 && root.switch-historico.length == 0: Rotulo { text: "Nenhum envio ainda."; height: Tam.t16; }
+                    if root.detalhe == 5: VerticalLayout {
+                        spacing: Esp.p1;
+                        for e in root.switch-historico: HorizontalLayout {
+                            height: Tam.t16 + Esp.p1;
+                            Text { text: e.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: e.valor; color: e.ok ? Tema.verde : Tema.vermelho; font-size: Fonte.pequena; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

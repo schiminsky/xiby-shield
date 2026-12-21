@@ -1,0 +1,279 @@
+# Xiby Shield
+
+Painel pessoal para Windows, feito em **Rust + Slint**. Ele junta num lugar só o que antes ficava espalhado em vários programas abertos:
+
+- sensores do PC;
+- iluminação RGB;
+- teclado e mouse Razer;
+- Spotify;
+- biblioteca da Steam;
+- WSL;
+- envio de arquivos para o Switch por FTP;
+- status do git dos projetos;
+- post-its.
+
+A ideia central é **gastar o mínimo possível de RAM**. Não tem navegador embutido nem Electron: a interface é desenhada por software (sem GPU) e o app acessa o hardware direto. OpenRGB, Razer Synapse, Armoury Crate e o app do Spotify deixam de ser necessários.
+
+![Visão geral](docs/prints/visao-geral.png)
+
+## Sumário
+
+- [Consumo](#consumo)
+- [O que tem](#o-que-tem)
+- [Janelas de detalhe](#janelas-de-detalhe)
+- [Como funciona por dentro](#como-funciona-por-dentro)
+- [Compilar e instalar](#compilar-e-instalar)
+- [Configuração e arquivos](#configuração-e-arquivos)
+- [Atalhos](#atalhos)
+- [Estrutura do código](#estrutura-do-código)
+- [Limitações](#limitações)
+
+## Consumo
+
+Medido com a janela aberta e o Spotify tocando:
+
+| | |
+|---|---|
+| Memória privada (Gerenciador de Tarefas) | ~21 MB |
+| Working set | ~41–66 MB (sobe com as capas carregadas e o histórico dos gráficos) |
+| CPU | ~0,9% do total |
+| Executável | ~14 MB, arquivo único |
+
+## O que tem
+
+### Barra lateral fixa
+
+A barra lateral é uma lista compacta, com uma linha por item. Um clique na linha abre a janela de detalhe. A ordem muda arrastando o puxador de 6 pontos e fica salva.
+
+| Item | Mostra |
+|---|---|
+| **CPU** | Temperatura do pacote, consumo em W e uso |
+| **GPU** | Temperatura do núcleo, consumo em W e uso |
+| **MEM** | RAM em uso e barra de ocupação |
+| **PERIF.** | Uma bolinha por peça de RGB, na cor atual |
+| **RAM por app** | Os apps que mais usam memória, em vermelho quando passam do limite definido. A altura acompanha a quantidade de itens |
+| **WSL** | RAM da VM e botão para ligar e desligar |
+| **Switch** | Online/offline do sys-ftpd |
+
+A engrenagem no topo abre as configurações:
+
+- saída de som;
+- conta do Spotify;
+- Client ID próprio do Spotify (opcional);
+- tempo para desligar o WSL parado;
+- iniciar com o Windows;
+- tela cheia;
+- restaurar layout;
+- abrir a pasta de dados.
+
+### Lousa
+
+O resto da janela é uma grade onde os cards podem ser **movidos e redimensionados**. Fontes, espaçamentos e componentes escalam junto com o tamanho da janela, então o layout fica igual em qualquer monitor.
+
+**Spotify**
+
+- Player completo com capa grande e barra de progresso clicável.
+- Aleatório, repetir e volume.
+- Botão de saída de som, que troca a saída padrão do Windows.
+- Gaveta com **Fila, Playlists, Álbuns e Buscar**, aberta pela aba lateral.
+
+**Jogos**
+
+- Biblioteca da Steam com as capas.
+- Um clique abre o jogo.
+- A Steam pode fechar sozinha quando você sai do jogo.
+
+**Projetos · git**
+
+- `git status` de cada repositório da pasta de projetos: branch e arquivos pendentes.
+- Clique esquerdo abre a pasta; o botão direito abre o menu.
+
+![Menu do git](docs/prints/git.png)
+
+**Post-its**
+
+- Lousa livre com notas arrastáveis, redimensionáveis e sobrepostas.
+- Barra de formatação (botão direito): cor do papel, tamanho, negrito, itálico, alinhamento horizontal e vertical, espaçamento, cor do texto, duplicar e apagar.
+
+![Formatação dos post-its](docs/prints/postits.png)
+
+## Janelas de detalhe
+
+Todas abrem no centro, com o fundo escurecido. Fecham pelo X, pelo Esc ou com um clique fora. Os gráficos mostram os **últimos 5 minutos**, com uma leitura a cada 2 s.
+
+| CPU | GPU |
+|---|---|
+| ![CPU](docs/prints/cpu.png) | ![GPU](docs/prints/gpu.png) |
+| Pacote, núcleo mais quente, uso, consumo, gráfico de temperatura e uso, temperatura de cada núcleo físico | Núcleo, uso, consumo, fan, VRAM, limite de consumo e clocks |
+
+| Memória | RAM por app |
+|---|---|
+| ![Memória](docs/prints/memoria.png) | ![RAM por app](docs/prints/ram-por-app.png) |
+| Em uso, livre, quanto o próprio Xiby usa e quem está usando | Os 8 apps que mais usam, com o limite de cada um e botão para fechar o app |
+
+| WSL | Switch |
+|---|---|
+| ![WSL](docs/prints/wsl.png) | ![Switch](docs/prints/switch.png) |
+| RAM, CPU, contagem para desligar, processos rodando dentro e liberar cache | Status, tempo de resposta, envio de arquivo (`.nro` vai para `/switch/`) e histórico de envios |
+
+**Periféricos**
+
+A lista de peças fica de um lado. Do outro ficam os ajustes da peça escolhida: efeito, cor, brilho, DPI, modo jogo e macros.
+
+![Periféricos](docs/prints/perifericos.png)
+
+## Como funciona por dentro
+
+### Interface
+
+- **Slint 1.19** com o renderizador por software e o backend winit. A interface fica em `ui/painel.slint` e é compilada junto com o executável.
+- Escala global: `Escala.k = clamp(min(largura/1696, altura/960), 0.7, 3)`. Todos os tokens de espaçamento, tamanho e fonte (`Esp`, `Tam`, `Fonte`) são múltiplos dela.
+- A lousa é uma grade de células, e `layout.json` guarda cada card em células, não em pixels.
+- Os gráficos são `Path` gerados a partir de um buffer de 150 pontos por série.
+
+### Sensores
+
+| Dado | Origem |
+|---|---|
+| Temperatura da CPU (pacote e por núcleo) e consumo RAPL | Driver **PawnIO** + módulo assinado `IntelMSR` (embutido no .exe). Lê os MSRs `0x19C`, `0x1B1`, `0x1A2` e `0x611` |
+| GPU: temperatura, uso, VRAM, consumo, limite, clocks e fan | **NVML** do driver NVIDIA |
+| Memória e processos | `sysinfo` + Toolhelp32. O WSL é medido pelo working set do `vmmemWSL` |
+
+### Iluminação e periféricos, sem OpenRGB nem Synapse
+
+| Peça | Protocolo |
+|---|---|
+| Memórias XPG | SMBus da placa-mãe pelo PawnIO + módulo `SmbusI801`, chip ENE |
+| Placa de vídeo | I²C pelo **NvAPI**, chip ENE em `0x67` |
+| Teclado Razer Cynosa V2 e mouse DeathAdder Essential V2 | Feature reports HID da Razer, o mesmo protocolo do openrazer: efeitos, DPI, polling rate e modo jogo |
+
+As escolhas ficam em `iluminacao.json` e são reaplicadas quando o app abre. As macros são atalhos globais tratados pelo próprio app, porque o Cynosa não guarda macros.
+
+### Spotify embutido
+
+- **librespot 0.8** registra um dispositivo Spotify Connect chamado *Xiby Shield* e toca o áudio dentro do app. Precisa de Spotify Premium.
+- O login é OAuth PKCE, com um listener local em `127.0.0.1:8898`.
+- O áudio sai por um *sink* próprio que acompanha a saída padrão do Windows. A cada 1 s ele confere o dispositivo e reabre se a saída mudou.
+- O botão de saída troca a **saída padrão do Windows** pela interface `IPolicyConfig` (console, multimídia e comunicação).
+- Playlists, faixas, álbuns salvos e busca usam as APIs internas do cliente (rootlist, context-resolve e collection2). A Web API com o client ID compartilhado do librespot vive esbarrando no limite de requisições.
+- Com um **Client ID próprio** configurado (developer.spotify.com, Redirect URI `http://127.0.0.1:8898/login`), fila, álbuns e busca passam a usar a Web API oficial. As APIs internas ficam como reserva.
+- As capas da gaveta baixam em 4 threads e aparecem em lotes. Playlists sem foto própria usam o mosaico que o Spotify gera.
+
+### Steam e WSL
+
+**Steam**
+
+- O app lê as bibliotecas e os manifests locais.
+- As capas vêm do cache da própria Steam.
+- O jogo aberto é detectado pelo `RunningAppID` no registro.
+- A Steam abre com `-silent`, como usuário comum (ver abaixo).
+
+**WSL**
+
+- Liga com `wsl -e true` e desliga com `wsl --shutdown`.
+- Desliga sozinho depois de X minutos sem uso de CPU.
+- Os processos de dentro só são listados enquanto a janela de detalhe está aberta.
+
+### Rodando como administrador sem atrapalhar o resto
+
+O app precisa de administrador por causa do PawnIO. Algumas coisas não funcionam direito quando abertas por um processo elevado, como a Steam e a ferramenta de captura do Print Screen. Para essas, o `sem_admin.rs` cria tarefas agendadas com `RunLevel Limited` e as dispara com `schtasks /run`, e elas abrem como o usuário normal.
+
+A atualização também não pede UAC. O app escuta os eventos nomeados `Local\xiby-shield-sair` e `Local\xiby-shield-mostrar`. O `atualizar.ps1`:
+
+1. compila a versão nova;
+2. pede para a versão antiga sair;
+3. reinicia o app pela tarefa de logon.
+
+## Compilar e instalar
+
+Requisitos:
+
+- Windows 10 ou 11
+- Rust MSVC (a versão está fixada em `rust-toolchain.toml`)
+- Driver [PawnIO](https://pawnio.eu/) instalado
+- GPU NVIDIA, para os dados da GPU e o RGB dela
+
+```powershell
+.\compilar.ps1                   # release
+.\compilar.ps1 -Debug
+.\instalar-inicializacao.ps1     # tarefa agendada que abre o Xiby no logon, já elevado
+.\atualizar.ps1                  # compila e troca a versão em execução sem UAC
+```
+
+Um `cargo build --release` comum também funciona. Opcionalmente, o `compilar.ps1` limita a velocidade dos downloads do `cargo`: basta apontar a variável de ambiente `XIBY_PROXY_LIMITE` para um proxy HTTP em Python que receba `<porta> <MB/s>` (e `XIBY_PYTHON` para o `python.exe`, se ele não estiver no PATH).
+
+O executável pede administrador ao abrir. `xiby-shield.exe --diag` lê todos os sensores e peças uma vez e grava o resultado em `%APPDATA%\Xiby Shield\diag.txt`.
+
+## Configuração e arquivos
+
+Tudo fica em `%APPDATA%\Xiby Shield\`:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `config.json` | Criado na primeira execução. IP e porta do Switch, pasta dos projetos (padrão `%USERPROFILE%\source\repos`), nome de cada peça de RGB, limites de RAM por app, tempo do WSL e filtro das saídas de som (vazio mostra todas) |
+| `layout.json` | Posição e tamanho dos cards da lousa |
+| `lateral.json` | Ordem da barra lateral |
+| `janela.json` | Tela cheia |
+| `iluminacao.json`, `macros.json` | RGB e macros |
+| `postits.json` | Notas, salvas 1,5 s depois que você para de digitar |
+| `spotify.json` | Token de renovação, volume e Client ID próprio (opcional) |
+| `steam.json`, `envios.json` | Preferências da Steam e histórico de envios ao Switch |
+
+## Atalhos
+
+| Atalho | Ação |
+|---|---|
+| `F11` | Tela cheia |
+| `Esc` | Fecha a janela de detalhe aberta |
+| `Print Screen` | Abre a ferramenta de captura do Windows, inclusive com o app em foco |
+| Botão direito num post-it | Barra de formatação |
+| Botão direito num projeto | Abrir com VS Code / abrir pasta |
+
+Nas macros, o texto é digitado como está e os comandos vão entre chaves:
+
+- teclas: `{enter}` `{tab}` `{esc}` `{apagar}` `{del}` `{espaco}` `{cima}` `{baixo}` `{esquerda}` `{direita}` `{home}` `{end}` `{f1}`…`{f12}`;
+- combinações: `{ctrl+c}` `{ctrl+shift+esc}` `{win+d}` `{alt+tab}`;
+- pausas: `{espera 300}` (em ms).
+
+## Estrutura do código
+
+```
+src/
+  main.rs           janela, laço dos sensores, ligação entre a UI e os módulos
+  pawnio.rs         driver PawnIO (MSR da CPU)
+  smbus.rs, ene.rs  SMBus e chip ENE das memórias
+  gpu_rgb.rs        RGB da placa de vídeo via NvAPI
+  razer.rs          protocolo HID da Razer
+  rgb.rs            peças de luz e efeitos
+  hardware.rs       NVML e sysinfo
+  memoria.rs        processos, instância única, eventos de sair/mostrar
+  spotify.rs        librespot, login, gaveta, capas
+  saida_som.rs      listar e trocar a saída padrão do Windows
+  steam.rs          biblioteca, capas, abrir e fechar
+  wsl.rs            estado, ligar/desligar, processos
+  switch.rs         FTP do Switch
+  git.rs            status dos repositórios
+  notas.rs          post-its
+  layout.rs         grade da lousa
+  atalhos.rs        macros, Print Screen, modo jogo
+  sem_admin.rs      tarefas agendadas para rodar sem elevação
+  bandeja.rs        ícone na bandeja
+  config.rs         config.json
+ui/painel.slint     toda a interface
+modulos/            módulos assinados do PawnIO (embutidos no .exe)
+recursos/           ícones
+docs/prints/        imagens deste README
+```
+
+## Limitações
+
+- Só funciona no Windows.
+- O sensor de CPU usa os MSRs da Intel. Em CPUs AMD, temperatura e consumo da CPU não aparecem.
+- Dados de GPU e RGB da placa de vídeo só com NVIDIA.
+- RGB e ajustes de periféricos são detectados automaticamente, mas só para estes chips e modelos:
+  - memórias com chip ENE (ASUS Aura) no SMBus Intel;
+  - placas de vídeo ASUS com chip ENE no I²C da NVIDIA;
+  - teclado Razer Cynosa Chroma V2 e mouse Razer DeathAdder Essential V2.
+
+  Peças que não são encontradas simplesmente não aparecem. Os nomes mostrados podem ser trocados em `nomes` no `config.json`.
+- O Spotify precisa de conta Premium.
