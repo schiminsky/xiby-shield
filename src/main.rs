@@ -114,21 +114,36 @@ fn main() -> Result<(), slint::PlatformError> {
     )));
 
 
+    // componentes desligados nas configurações não sobem nenhuma thread
+    let comp = cfg.componentes.clone();
+    ui.set_comp_ligado(ModelRc::new(VecModel::from(comp.lista().to_vec())));
     iniciar_sensores(ui.as_weak(), cfg.clone());
-    iniciar_switch(&ui, cfg.clone());
-    iniciar_git(&ui, cfg.clone());
-    iniciar_rgb(&ui, cfg.clone());
-    iniciar_hardware(&ui, &cfg.nomes);
-    iniciar_postits(&ui);
+    if comp.switch {
+        iniciar_switch(&ui, cfg.clone());
+    }
+    if comp.git {
+        iniciar_git(&ui, cfg.clone());
+    }
+    if comp.perifericos {
+        iniciar_rgb(&ui, cfg.clone());
+        iniciar_hardware(&ui, &cfg.nomes);
+    }
+    if comp.postits {
+        iniciar_postits(&ui);
+    }
     iniciar_bandeja(&ui);
     iniciar_lousa(&ui);
-    iniciar_lateral(&ui);
-    let wsl_tx = iniciar_wsl(&ui, &cfg);
-    iniciar_steam(&ui);
-    spotify::definir_saida(&cfg.spotify_saida);
-    iniciar_spotify(&ui);
+    iniciar_lateral(&ui, &comp);
+    let wsl_tx = iniciar_wsl(&ui, &cfg, comp.wsl);
+    if comp.jogos {
+        iniciar_steam(&ui);
+    }
+    if comp.spotify {
+        spotify::definir_saida(&cfg.spotify_saida);
+        iniciar_spotify(&ui);
+        iniciar_saidas(&ui, cfg.saidas_visiveis.clone());
+    }
     iniciar_config(&ui, cfg.clone(), wsl_tx);
-    iniciar_saidas(&ui, cfg.saidas_visiveis.clone());
     // tela cheia (F11) fica lembrada em janela.json
     {
         let arq = config::pasta_dados().join("janela.json");
@@ -326,25 +341,54 @@ fn carregar_lateral() -> Vec<i32> {
     if o == (0..7).collect::<Vec<_>>() { v } else { PADRAO_LATERAL.to_vec() }
 }
 
-fn iniciar_lateral(ui: &Painel) {
-    let modelo = Rc::new(VecModel::from(carregar_lateral()));
-    ui.set_ordem_lateral(ModelRc::from(modelo.clone()));
+thread_local! {
+    // ordem completa da barra lateral (inclui os desligados) e o que a tela mostra
+    static LATERAL: RefCell<Vec<i32>> = RefCell::new(carregar_lateral());
+    static LATERAL_LIGADOS: RefCell<[bool; 7]> = const { RefCell::new([true; 7]) };
+    static MODELO_LATERAL: RefCell<Option<Rc<VecModel<i32>>>> = const { RefCell::new(None) };
+}
+
+/// Manda pra tela só os itens ligados, na ordem salva.
+fn aplicar_lateral(ui: &Painel) {
+    let visiveis: Vec<i32> = LATERAL.with(|l| {
+        LATERAL_LIGADOS.with(|g| l.borrow().iter().copied().filter(|k| g.borrow().get(*k as usize).copied().unwrap_or(true)).collect())
+    });
+    MODELO_LATERAL.with(|m| {
+        let modelo = Rc::new(VecModel::from(visiveis));
+        ui.set_ordem_lateral(ModelRc::from(modelo.clone()));
+        *m.borrow_mut() = Some(modelo);
+    });
+}
+
+fn iniciar_lateral(ui: &Painel, comp: &config::Componentes) {
+    let l = comp.lista();
+    LATERAL_LIGADOS.with(|g| g.borrow_mut().copy_from_slice(&l[..7]));
+    aplicar_lateral(ui);
     ui.on_lateral_mover(move |de, para| {
         let (de, para) = (de as usize, para as usize);
+        let Some(modelo) = MODELO_LATERAL.with(|m| m.borrow().clone()) else { return };
         if de >= modelo.row_count() || para >= modelo.row_count() || de == para {
             return;
         }
+        // a tela só tem os ligados: acha as posições certas na ordem completa
+        let k_de = modelo.row_data(de).unwrap_or(-1);
+        let k_para = modelo.row_data(para).unwrap_or(-1);
         let k = modelo.remove(de);
         modelo.insert(para, k);
-        let v: Vec<i32> = modelo.iter().collect();
-        if let Ok(s) = serde_json::to_string(&v) {
-            let _ = std::fs::write(arquivo_lateral(), s);
-        }
+        LATERAL.with(|l| {
+            let mut l = l.borrow_mut();
+            l.retain(|x| *x != k_de);
+            let p = l.iter().position(|x| *x == k_para).unwrap_or(l.len());
+            l.insert(if para > de { p + 1 } else { p }, k_de);
+            if let Ok(s) = serde_json::to_string(&*l) {
+                let _ = std::fs::write(arquivo_lateral(), s);
+            }
+        });
     });
 }
 
 // ------------------------------------------------------------------ wsl
-fn iniciar_wsl(ui: &Painel, cfg: &config::Config) -> mpsc::Sender<wsl::Comando> {
+fn iniciar_wsl(ui: &Painel, cfg: &config::Config, ligado: bool) -> mpsc::Sender<wsl::Comando> {
     let (tx, rx) = mpsc::channel();
     let devolver = tx.clone();
     let t = tx.clone();
@@ -374,6 +418,9 @@ fn iniciar_wsl(ui: &Painel, cfg: &config::Config) -> mpsc::Sender<wsl::Comando> 
         });
     });
     ui.on_detalhe_mudou(|d| wsl::detalhe_aberto(d == 3));
+    if !ligado {
+        return devolver;
+    }
     let w = ui.as_weak();
     wsl::iniciar(cfg.wsl_desligar_min, rx, move |e| {
         em_ui(&w, move |ui| {
@@ -475,6 +522,27 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
             aplicar_lousa(&ui);
         });
     }
+    {
+        let (c, w) = (cfg.clone(), ui.as_weak());
+        ui.on_comp_mudou(move |i, v| {
+            let Some(ui) = w.upgrade() else { return };
+            c.borrow_mut().componentes.definir(i as usize, v);
+            config::salvar(&c.borrow());
+            let lista = c.borrow().componentes.lista();
+            ui.set_comp_ligado(ModelRc::new(VecModel::from(lista.to_vec())));
+            LATERAL_LIGADOS.with(|g| g.borrow_mut().copy_from_slice(&lista[..7]));
+            aplicar_lateral(&ui);
+            ui.set_comp_reiniciar(true);
+        });
+    }
+    // reinicia o app (o novo sobe já elevado, porque herda do atual) e este fecha
+    ui.on_reiniciar(|| {
+        if let Ok(exe) = std::env::current_exe() {
+            let cmd = format!("ping -n 2 127.0.0.1 >nul & start \"\" \"{}\"", exe.display());
+            let _ = std::process::Command::new("cmd.exe").args(["/c", &cmd]).creation_flags(git::SEM_JANELA).spawn();
+        }
+        let _ = slint::quit_event_loop();
+    });
     ui.on_cfg_abrir_pasta(|| {
         let _ = std::process::Command::new("explorer.exe").arg(config::pasta_dados()).creation_flags(git::SEM_JANELA).spawn();
     });
@@ -649,11 +717,6 @@ fn iniciar_spotify(ui: &Painel) {
                     }
                 });
             }
-            spotify::Evento::Resultados(r) => {
-                ui.set_sp_resultados(ModelRc::new(VecModel::from(
-                    r.into_iter().map(|(nome, artista)| SpFaixa { nome: nome.into(), artista: artista.into() }).collect::<Vec<_>>(),
-                )));
-            }
         });
     });
 }
@@ -785,8 +848,11 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
         .name("sensores".into())
         .stack_size(512 * 1024)
         .spawn(move || {
-            let mut cpu = pawnio::CpuIntel::abrir();
-            let nvml = nvml_wrapper::Nvml::init().ok();
+            let comp = cfg.componentes.clone();
+            let mut cpu = if comp.cpu { pawnio::CpuIntel::abrir() } else { Err("desligado nas configurações".to_string()) };
+            let nvml = if comp.gpu { nvml_wrapper::Nvml::init().ok() } else { None };
+            // a lista de processos é a parte mais cara: só com Memória ou RAM por app ligados
+            let ler_processos = comp.memoria || comp.ram_apps;
             let mut sys = System::new_with_specifics(
                 RefreshKind::nothing()
                     .with_cpu(CpuRefreshKind::nothing().with_usage())
@@ -880,7 +946,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                 let mut apps: Option<Vec<AppRam>> = None;
                 let mut top: Option<Vec<(String, u64, Vec<String>)>> = None;
                 let mut painel_mb = None;
-                if volta % 2 == 1 {
+                if ler_processos && volta % 2 == 1 {
                     // Só os nomes vêm do sysinfo; a memória é a "privada em uso", a mesma
                     // coluna "Memória" do Gerenciador de Tarefas (o working set somado infla
                     // apps com muitos processos, como Steam e Edge).
@@ -912,16 +978,18 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                     let mut v: Vec<(String, u64, Vec<String>)> = todos.into_iter().map(|(n, (b, e))| (n, b >> 20, e)).collect();
                     v.sort_by(|a, b| b.1.cmp(&a.1));
                     v.truncate(8);
+                    let sem_grupos = cfg.apps.is_empty();
+                    let quatro: Vec<AppRam> = v.iter().take(4).map(|(n, mb, _)| AppRam { nome: n.clone().into(), mb: *mb as i32, limite: v.first().map(|x| x.1 as i32).unwrap_or(1), alerta: false }).collect();
                     top = Some(v);
-                    apps = Some(
+                    apps = Some(if sem_grupos { quatro } else {
                         cfg.apps
                             .iter()
                             .map(|g| {
                                 let mb = g.processos.iter().map(|n| soma.get(&n.to_lowercase()).copied().unwrap_or(0)).sum::<u64>() >> 20;
                                 AppRam { nome: g.nome.clone().into(), mb: mb as i32, limite: g.limite_mb as i32, alerta: g.limite_mb > 0 && mb > g.limite_mb }
                             })
-                            .collect(),
-                    );
+                            .collect()
+                    });
                     painel_mb = meu_pid.and_then(|pid| memoria::privada_em_uso(pid.as_u32())).map(|b| b >> 20);
                 }
 

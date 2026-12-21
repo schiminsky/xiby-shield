@@ -219,16 +219,6 @@ component Rotulo inherits Text {
     vertical-alignment: center;
 }
 
-component Metrica inherits VerticalLayout {
-    in property <string> valor;
-    in property <string> rotulo;
-    in property <color> cor: Tema.texto;
-    in property <length> tamanho: Fonte.grande;
-    spacing: 0px;
-    Text { text: root.valor; font-size: root.tamanho; color: root.cor; font-weight: 700; }
-    Text { text: root.rotulo; font-size: Fonte.pequena; color: Tema.fraco; }
-}
-
 component Botao inherits Rectangle {
     in property <string> texto;
     in property <color> cor: Tema.botao;
@@ -921,6 +911,12 @@ export component Painel inherits Window {
     callback cfg-iniciar-windows-mudou(bool);
     callback cfg-restaurar-layout();
     callback cfg-abrir-pasta();
+    // componentes ligados: 0..6 barra lateral (CPU, GPU, Memória, WSL, RAM por app, Switch,
+    // Periféricos), 7..10 lousa (Spotify, Jogos, Post-its, Git)
+    in property <[bool]> comp-ligado: [true, true, true, true, true, true, true, true, true, true, true];
+    in-out property <bool> comp-reiniciar: false;
+    callback comp-mudou(int, bool);
+    callback reiniciar();
     // app próprio do Spotify (Client ID do developer.spotify.com)
     in property <bool> sp-web-ligado;
     in-out property <string> sp-web-id;
@@ -1101,49 +1097,89 @@ export component Painel inherits Window {
                     x: 0;
                     y: Tam.t16 + Esp.p2 + Esp.p1;
                     width: Tam.t384;
+                    // nunca passa da janela: o que não couber rola
+                    height: min(conteudo-cfg.preferred-height, root.height - Tam.t64);
                     close-policy: close-on-click-outside;
                     Flutuante {
-                        VerticalLayout {
+                        width: 100%;
+                        height: 100%;
+                        ScrollView {
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.visible-width;
+                        content-height: conteudo-cfg.preferred-height;
+                        conteudo-cfg := VerticalLayout {
+                            width: parent.width;
+                            height: self.preferred-height;
                             padding: Esp.p3;
+                            padding-right: Esp.p4;
                             spacing: Esp.p2;
                             Text { text: "Configurações"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
-                            Rotulo { text: "SPOTIFY"; height: Tam.t16; }
-                            Linha {
-                                Rotulo { text: "saída de som"; width: Tam.t96; }
-                                Seletor {
-                                    width: Tam.t256 - Esp.p3;
-                                    model: root.cfg-saidas;
-                                    current-index <=> root.cfg-saida-idx;
-                                    selected => { root.cfg-saida(self.current-index); }
+                            Rotulo { text: "COMPONENTES"; height: Tam.t16; }
+                            Rotulo { text: "Desmarque o que você não usa: some da tela e para de rodar."; wrap: word-wrap; }
+                            for par[j] in [["CPU", "GPU"], ["Memória", "WSL"], ["RAM por app", "Switch (FTP)"], ["Periféricos e RGB", "Spotify"], ["Jogos (Steam)", "Post-its"], ["Projetos (git)", ""]]: HorizontalLayout {
+                                height: Tam.controle;
+                                spacing: Esp.p2;
+                                CheckBox {
+                                    width: (Tam.t384 - Esp.p3 * 2 - Esp.p4) / 2;
+                                    text: par[0];
+                                    checked: root.comp-ligado[j * 2];
+                                    toggled => { root.comp-mudou(j * 2, self.checked); }
+                                }
+                                if par[1] != "": CheckBox {
+                                    text: par[1];
+                                    checked: root.comp-ligado[j * 2 + 1];
+                                    toggled => { root.comp-mudou(j * 2 + 1, self.checked); }
                                 }
                             }
-                            Rotulo { text: "\"Padrão do Windows\" acompanha a troca de saída (headset, monitor...)."; wrap: word-wrap; }
-                            Rotulo { text: "APP PRÓPRIO (opcional): busca, álbuns e fila sem o limite do Spotify"; wrap: word-wrap; }
-                            Linha {
-                                Campo { horizontal-stretch: 1; text <=> root.sp-web-id; placeholder-text: "Client ID do seu app"; }
-                                Botao { texto: root.sp-web-ligado ? "Reconectar" : "Conectar"; cor: Tema.botao-ok; clicado => { root.sp-web-entrar(root.sp-web-id); } }
-                            }
-                            Text { text: root.sp-web-texto; color: root.sp-web-ligado ? Tema.verde : Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap; }
-                            Text {
-                                text: "Como criar: no painel do Spotify, \"Create app\", marque Web API e coloque a Redirect URI http://127.0.0.1:8898/login. Copie o Client ID pra cá.";
-                                color: Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap;
-                            }
-                            Linha {
-                                Botao { texto: "Abrir painel do Spotify"; clicado => { root.sp-web-painel(); } }
-                                Botao { texto: "Sair da conta do Spotify"; clicado => { root.sp-sair(); janela-cfg.close(); } }
+                            if root.comp-reiniciar: Linha {
+                                Rotulo { text: "Reinicie para parar ou ligar de vez."; vertical-alignment: center; }
+                                Botao { texto: "Reiniciar agora"; cor: Tema.botao-ok; clicado => { root.reiniciar(); } }
                             }
                             Rectangle { height: Tam.borda; background: Tema.borda; }
-                            Rotulo { text: "WSL"; height: Tam.t16; }
-                            Linha {
-                                Rotulo { text: "desligar parado"; width: Tam.t96; }
-                                Seletor {
-                                    width: Tam.t128;
-                                    model: ["nunca", "após 5 min", "após 15 min", "após 30 min", "após 60 min"];
-                                    current-index <=> root.cfg-wsl-idx;
-                                    selected => { root.cfg-wsl(self.current-index); }
+                            if root.comp-ligado[7]: VerticalLayout {
+                                spacing: Esp.p2;
+                                Rotulo { text: "SPOTIFY"; height: Tam.t16; }
+                                Linha {
+                                    Rotulo { text: "saída de som"; width: Tam.t96; }
+                                    Seletor {
+                                        width: Tam.t256 - Esp.p3;
+                                        model: root.cfg-saidas;
+                                        current-index <=> root.cfg-saida-idx;
+                                        selected => { root.cfg-saida(self.current-index); }
+                                    }
                                 }
+                                Rotulo { text: "\"Padrão do Windows\" acompanha a troca de saída (headset, monitor...)."; wrap: word-wrap; }
+                                Rotulo { text: "APP PRÓPRIO (opcional): busca, álbuns e fila sem o limite do Spotify"; wrap: word-wrap; }
+                                Linha {
+                                    Campo { horizontal-stretch: 1; text <=> root.sp-web-id; placeholder-text: "Client ID do seu app"; }
+                                    Botao { texto: root.sp-web-ligado ? "Reconectar" : "Conectar"; cor: Tema.botao-ok; clicado => { root.sp-web-entrar(root.sp-web-id); } }
+                                }
+                                Text { text: root.sp-web-texto; color: root.sp-web-ligado ? Tema.verde : Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap; }
+                                Text {
+                                    text: "Como criar: no painel do Spotify, \"Create app\", marque Web API e coloque a Redirect URI http://127.0.0.1:8898/login. Copie o Client ID pra cá.";
+                                    color: Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap;
+                                }
+                                Linha {
+                                    Botao { texto: "Abrir painel do Spotify"; clicado => { root.sp-web-painel(); } }
+                                    Botao { texto: "Sair da conta do Spotify"; clicado => { root.sp-sair(); janela-cfg.close(); } }
+                                }
+                                Rectangle { height: Tam.borda; background: Tema.borda; }
                             }
-                            Rectangle { height: Tam.borda; background: Tema.borda; }
+                            if root.comp-ligado[3]: VerticalLayout {
+                                spacing: Esp.p2;
+                                Rotulo { text: "WSL"; height: Tam.t16; }
+                                Linha {
+                                    Rotulo { text: "desligar parado"; width: Tam.t96; }
+                                    Seletor {
+                                        width: Tam.t128;
+                                        model: ["nunca", "após 5 min", "após 15 min", "após 30 min", "após 60 min"];
+                                        current-index <=> root.cfg-wsl-idx;
+                                        selected => { root.cfg-wsl(self.current-index); }
+                                    }
+                                }
+                                Rectangle { height: Tam.borda; background: Tema.borda; }
+                            }
                             Rotulo { text: "JANELA"; height: Tam.t16; }
                             CheckBox {
                                 text: "Abrir com o Windows (na bandeja)";
@@ -1159,6 +1195,7 @@ export component Painel inherits Window {
                                 Botao { texto: "Restaurar layout"; clicado => { root.cfg-restaurar-layout(); janela-cfg.close(); } }
                                 Botao { texto: "Abrir pasta de dados"; clicado => { root.cfg-abrir-pasta(); janela-cfg.close(); } }
                             }
+                        }
                         }
                     }
                 }
@@ -1295,6 +1332,7 @@ export component Painel inherits Window {
 
             Bloco {
                 num: 0;
+                visible: root.comp-ligado[7];
                 caixa: root.caixas[0];
                 cw: root.cw;
                 ch: root.ch;
@@ -1532,6 +1570,7 @@ export component Painel inherits Window {
 
             Bloco {
                 num: 1;
+                visible: root.comp-ligado[8];
                 caixa: root.caixas[1];
                 cw: root.cw;
                 ch: root.ch;
@@ -1589,6 +1628,7 @@ export component Painel inherits Window {
 
             Bloco {
                 num: 2;
+                visible: root.comp-ligado[9];
                 caixa: root.caixas[2];
                 cw: root.cw;
                 ch: root.ch;
@@ -1924,6 +1964,7 @@ export component Painel inherits Window {
 
             Bloco {
                 num: 3;
+                visible: root.comp-ligado[10];
                 caixa: root.caixas[3];
                 cw: root.cw;
                 ch: root.ch;

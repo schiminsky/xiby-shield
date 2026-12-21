@@ -29,6 +29,8 @@ A ideia central é **gastar o mínimo possível de RAM**. Não tem navegador emb
 - [Atalhos](#atalhos)
 - [Estrutura do código](#estrutura-do-código)
 - [Limitações](#limitações)
+- [Aviso sobre o hardware](#aviso-sobre-o-hardware)
+- [Contribuições](#contribuições)
 - [Licença](#licença)
 
 ## Consumo
@@ -60,6 +62,7 @@ A barra lateral é uma lista compacta, com uma linha por item. Um clique na linh
 
 A engrenagem no topo abre as configurações:
 
+- **componentes**: desligue o que você não usa (por exemplo, o Switch para quem não tem um, ou a GPU para quem não usa NVIDIA). O componente desligado some da tela e, depois de reiniciar o app (há um botão para isso), não roda mais nada por trás;
 - saída de som;
 - conta do Spotify;
 - Client ID próprio do Spotify (opcional);
@@ -221,7 +224,7 @@ Tudo fica em `%APPDATA%\Xiby Shield\`:
 
 | Arquivo | Conteúdo |
 |---|---|
-| `config.json` | Criado na primeira execução. IP e porta do Switch, pasta dos projetos (padrão `%USERPROFILE%\source\repos`), nome de cada peça de RGB, limites de RAM por app, tempo do WSL e filtro das saídas de som (vazio mostra todas) |
+| `config.json` | Criado na primeira execução. Componentes ligados, IP e porta do Switch, pasta dos projetos (padrão `%USERPROFILE%\source\repos`), nome de cada peça de RGB, limites de RAM por app, tempo do WSL e filtro das saídas de som (vazio mostra todas) |
 | `layout.json` | Posição e tamanho dos cards da lousa |
 | `lateral.json` | Ordem da barra lateral |
 | `janela.json` | Tela cheia |
@@ -288,6 +291,23 @@ docs/prints/        imagens deste README
 
   Peças que não são encontradas simplesmente não aparecem. Os nomes mostrados podem ser trocados em `nomes` no `config.json`.
 - O Spotify precisa de conta Premium.
+
+## Aviso sobre o hardware
+
+O Xiby Shield conversa direto com o hardware: lê registradores da CPU, escreve no SMBus da placa-mãe (memórias), no I²C da placa de vídeo e envia comandos HID para teclado e mouse. Isso é o mesmo que ferramentas como OpenRGB e openrazer fazem, mas, em casos raros, comandos para uma peça não suportada ou com firmware diferente podem deixá-la com comportamento estranho até o próximo desligamento, ou pior.
+
+**Use por sua conta e risco.** O software é fornecido "como está", sem garantia de nenhum tipo (veja a [licença](LICENSE)). Se você não tem as peças listadas em [Limitações](#limitações), desligue **Periféricos e RGB** nas configurações.
+
+## Contribuições
+
+Commits, issues e pull requests são bem-vindos! O projeto nasceu para o meu PC, então muita coisa ainda falta, por exemplo:
+
+- **CPUs AMD**: temperatura e consumo (o PawnIO já tem módulos para AMD);
+- **GPUs AMD e Intel**: temperatura, uso e consumo, hoje só NVIDIA;
+- **outros periféricos e RGB**: outros modelos Razer, Logitech, Corsair, SteelSeries, memórias e placas de outras marcas;
+- traduções e melhorias na interface.
+
+Todo pull request é analisado e, se fizer sentido, incorporado. Para peças novas, ajuda muito informar o modelo exato e testar no próprio hardware, porque não tenho como testar peças que não possuo.
 
 ## Licença
 

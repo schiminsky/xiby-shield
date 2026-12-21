@@ -44,6 +44,68 @@ impl Default for Nomes {
     }
 }
 
+/// Componentes que aparecem e rodam. Desligado = some da tela e não roda nada por trás
+/// (vale por completo depois de reiniciar o app).
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Componentes {
+    pub cpu: bool,
+    pub gpu: bool,
+    pub memoria: bool,
+    pub wsl: bool,
+    pub ram_apps: bool,
+    pub switch: bool,
+    pub perifericos: bool,
+    pub spotify: bool,
+    pub jogos: bool,
+    pub postits: bool,
+    pub git: bool,
+}
+
+impl Default for Componentes {
+    fn default() -> Self {
+        Componentes {
+            cpu: true,
+            gpu: true,
+            memoria: true,
+            wsl: true,
+            ram_apps: true,
+            switch: true,
+            perifericos: true,
+            spotify: true,
+            jogos: true,
+            postits: true,
+            git: true,
+        }
+    }
+}
+
+impl Componentes {
+    /// Na ordem da interface: 0..6 são os itens da barra lateral (CPU, GPU, Memória, WSL,
+    /// RAM por app, Switch, Periféricos) e 7..10 os cards da lousa (Spotify, Jogos, Post-its, Git).
+    pub fn lista(&self) -> [bool; 11] {
+        [self.cpu, self.gpu, self.memoria, self.wsl, self.ram_apps, self.switch, self.perifericos, self.spotify, self.jogos, self.postits, self.git]
+    }
+
+    pub fn definir(&mut self, i: usize, v: bool) {
+        let campo = match i {
+            0 => &mut self.cpu,
+            1 => &mut self.gpu,
+            2 => &mut self.memoria,
+            3 => &mut self.wsl,
+            4 => &mut self.ram_apps,
+            5 => &mut self.switch,
+            6 => &mut self.perifericos,
+            7 => &mut self.spotify,
+            8 => &mut self.jogos,
+            9 => &mut self.postits,
+            10 => &mut self.git,
+            _ => return,
+        };
+        *campo = v;
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Config {
@@ -63,6 +125,7 @@ pub struct Config {
     pub saidas_visiveis: Vec<String>,
     pub apps: Vec<GrupoApp>,
     pub envios: Vec<EnvioRapido>,
+    pub componentes: Componentes,
 }
 
 impl Default for Config {
@@ -85,6 +148,7 @@ impl Default for Config {
             // { "nome": "Edge", "processos": ["msedge.exe"], "limite_mb": 2000 }
             apps: vec![],
             envios: vec![],
+            componentes: Componentes::default(),
         }
     }
 }

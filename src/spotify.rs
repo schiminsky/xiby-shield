@@ -102,7 +102,6 @@ pub enum Evento {
     Tocando(Option<Tocando>),
     Capa(Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>),
     Playlists(Vec<String>),
-    Resultados(Vec<(String, String)>),
     /// Itens de uma aba da gaveta: (nome, linha de baixo, é o que está tocando) e um aviso
     Gaveta { aba: i32, itens: Vec<(String, String, bool)>, aviso: String },
     /// Capinhas dos itens da aba, na mesma ordem (chegam depois)
@@ -885,7 +884,8 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
             let mut aparelho_ligado = false;
 
             let mut playlists: Vec<String> = Vec::new();
-            let mut resultados: Vec<String> = Vec::new();
+            // resultados da busca antiga (a busca agora vive na gaveta)
+            let resultados: Vec<String> = Vec::new();
             let mut faixa: Option<Tocando> = None;
             // posição: valor + quando foi lido (a barra anda sozinha entre os eventos)
             let mut pos_ms: u32 = 0;
