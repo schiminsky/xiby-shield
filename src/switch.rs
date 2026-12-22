@@ -26,7 +26,7 @@ pub fn destino(local: &std::path::Path) -> String {
 
 pub fn enviar(c: &Config, e: &EnvioRapido) -> Result<u64, String> {
     let mut arq = std::fs::File::open(&e.local).map_err(|err| format!("{}: {err}", e.local))?;
-    let addr = endereco(c).ok_or("IP do Switch inválido")?;
+    let addr = endereco(c).ok_or(tx!("IP do Switch inválido", "invalid Switch IP"))?;
     let mut ftp = FtpStream::connect_timeout(addr, Duration::from_secs(3)).map_err(|err| err.to_string())?;
     ftp.login(&c.switch_usuario, &c.switch_senha).map_err(|err| err.to_string())?;
     ftp.transfer_type(FileType::Binary).map_err(|err| err.to_string())?;

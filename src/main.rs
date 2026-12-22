@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+#[macro_use]
+mod idioma;
 mod atalhos;
 mod bandeja;
 mod config;
@@ -88,6 +90,8 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let ui = Painel::new()?;
+    idioma::aplicar(&cfg.idioma);
+    ui.set_cfg_idioma_idx(match cfg.idioma.as_str() { "pt" => 1, "en" => 2, _ => 0 });
 
     // Abrir o .exe de novo só traz a janela da cópia que já está rodando
     let w = ui.as_weak();
@@ -427,7 +431,7 @@ fn iniciar_wsl(ui: &Painel, cfg: &config::Config, ligado: bool) -> mpsc::Sender<
             let gb = |mb: u64| format!("{:.1} GB", mb as f64 / 1024.0);
             ui.set_wsl_ligado(e.ligado);
             ui.set_wsl_txt(gb(e.usado_mb).into());
-            ui.set_wsl_limite(format!("de {} reservados", gb(e.limite_mb)).replace(".0 GB", " GB").into());
+            ui.set_wsl_limite(tx!("de {} reservados", "of {} reserved", gb(e.limite_mb)).replace(".0 GB", " GB").into());
             ui.set_wsl_fracao(if e.ligado && e.limite_mb > 0 { e.usado_mb as f32 / e.limite_mb as f32 } else { 0.0 });
             ui.set_wsl_status(e.texto.into());
             guardar(5, e.usado_mb as f32 / 1024.0);
@@ -460,7 +464,7 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
         let (c, sd, w) = (cfg.clone(), saidas.clone(), ui.as_weak());
         ui.on_cfg_abrir(move || {
             let Some(ui) = w.upgrade() else { return };
-            let mut nomes = vec!["Padrão do Windows".to_string()];
+            let mut nomes = vec![tx!("Padrão do Windows", "Windows default").to_string()];
             let filtro: Vec<String> = c.borrow().saidas_visiveis.iter().map(|f| f.to_lowercase()).collect();
             nomes.extend(spotify::saidas().into_iter().filter(|n| filtro.is_empty() || filtro.iter().any(|f| n.to_lowercase().contains(f))));
             let atual = c.borrow().spotify_saida.clone();
@@ -543,6 +547,19 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
         }
         let _ = slint::quit_event_loop();
     });
+    {
+        let (c, w) = (cfg.clone(), ui.as_weak());
+        ui.on_cfg_idioma(move |i| {
+            let escolha = match i { 1 => "pt", 2 => "en", _ => "" };
+            c.borrow_mut().idioma = escolha.into();
+            config::salvar(&c.borrow());
+            idioma::aplicar(escolha);
+            // a lista de saídas tem o "Padrão do Windows" montado aqui no Rust
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_cfg_abrir();
+            }
+        });
+    }
     ui.on_cfg_abrir_pasta(|| {
         let _ = std::process::Command::new("explorer.exe").arg(config::pasta_dados()).creation_flags(git::SEM_JANELA).spawn();
     });
@@ -849,7 +866,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
         .stack_size(512 * 1024)
         .spawn(move || {
             let comp = cfg.componentes.clone();
-            let mut cpu = if comp.cpu { pawnio::CpuIntel::abrir() } else { Err("desligado nas configurações".to_string()) };
+            let mut cpu = if comp.cpu { pawnio::CpuIntel::abrir() } else { Err(tx!("desligado nas configurações", "turned off in settings").to_string()) };
             let nvml = if comp.gpu { nvml_wrapper::Nvml::init().ok() } else { None };
             // a lista de processos é a parte mais cara: só com Memória ou RAM por app ligados
             let ler_processos = comp.memoria || comp.ram_apps;
@@ -866,7 +883,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                 .map(|c| c.brand().trim().replace("12th Gen ", "").replace("Intel(R) Core(TM) ", ""))
                 .unwrap_or_default();
             let meu_pid = sysinfo::get_current_pid().ok();
-            let _gpu_nome_nvml = nvml
+            let gpu_nome_nvml = nvml
                 .as_ref()
                 .and_then(|n| n.device_by_index(0).ok())
                 .and_then(|d| d.name().ok())
@@ -994,7 +1011,13 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                 }
 
                 let cpu_nome = cpu_nome.clone();
-                let gpu_nome = cfg.nomes.gpu.clone();
+                let gpu_nome = if !cfg.nomes.gpu.trim().is_empty() {
+                    cfg.nomes.gpu.clone()
+                } else if !gpu_nome_nvml.is_empty() {
+                    gpu_nome_nvml.clone()
+                } else {
+                    tx!("Placa de vídeo", "Graphics card")
+                };
                 let texto_dica = dica_bandeja(leitura.as_ref().map(|l| l.pacote), gpu.map(|g| g.0 as u32));
                 let limites: HashMap<String, u64> = cfg.apps.iter().map(|g| (g.nome.clone(), g.limite_mb)).collect();
                 let tjmax = cpu.as_ref().map(|c| c.tjmax()).unwrap_or(100);
@@ -1012,7 +1035,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                     ui.set_cpu_graf_t(caminho(0, 20.0, 100.0));
                     ui.set_cpu_graf_u(caminho(1, 0.0, 100.0));
                     if let Some((mi, ma)) = min_max(0) {
-                        ui.set_cpu_min_max(format!("máx {ma:.0}° · mín {mi:.0}° · limite {tjmax}°").into());
+                        ui.set_cpu_min_max(tx!("máx {ma:.0}° · mín {mi:.0}° · limite {tjmax}°", "max {ma:.0}° · min {mi:.0}° · limit {tjmax}°").into());
                     }
                     if let Some((t, uso, _, _, _)) = gpu {
                         guardar(2, t as f32);
@@ -1040,7 +1063,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                         }).collect();
                         let usado_top: f32 = v.iter().take(4).map(|x| x.1 as f32).sum();
                         let outros = (usada as f32 * 1024.0 - usado_top).max(0.0);
-                        partes.push(ParteMem { nome: "sistema e outros".into(), texto: format!("{:.1} GB", outros / 1024.0).into(), fracao: outros / total_mb, cor: Color::from_rgb_u8(0x3a, 0x3f, 0x47) });
+                        partes.push(ParteMem { nome: tx!("sistema e outros", "system and others").into(), texto: format!("{:.1} GB", outros / 1024.0).into(), fracao: outros / total_mb, cor: Color::from_rgb_u8(0x3a, 0x3f, 0x47) });
                         ui.set_mem_partes(ModelRc::new(VecModel::from(partes)));
                         let acima = v.iter().filter(|(n, mb, _)| limites.get(n).is_some_and(|l| *l > 0 && mb > l)).count();
                         ui.set_ram_maior(v.first().map(|x| x.0.clone()).unwrap_or_default().into());
@@ -1084,7 +1107,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                     }
 
                     ui.set_ram_txt(format!("{usada:.1} GB").into());
-                    ui.set_ram_total(format!("em uso de {total:.0} GB").into());
+                    ui.set_ram_total(tx!("em uso de {total:.0} GB", "in use of {total:.0} GB").into());
                     ui.set_ram_fracao((usada / total.max(0.1)) as f32);
                     if let Some(a) = apps {
                         ui.set_apps(ModelRc::new(VecModel::from(a)));
@@ -1129,8 +1152,8 @@ fn hora_agora() -> (String, String) {
 fn escolher_arquivo() -> Option<std::path::PathBuf> {
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     let mut buf = vec![0u16; 1024];
-    let filtro: Vec<u16> = "Homebrew e jogos (*.nro;*.nsp;*.xci;*.zip)\0*.nro;*.nsp;*.xci;*.zip\0Todos os arquivos\0*.*\0\0".encode_utf16().collect();
-    let titulo: Vec<u16> = "Enviar pro Switch\0".encode_utf16().collect();
+    let filtro: Vec<u16> = tx!("Homebrew e jogos (*.nro;*.nsp;*.xci;*.zip)\0*.nro;*.nsp;*.xci;*.zip\0Todos os arquivos\0*.*\0\0", "Homebrew and games (*.nro;*.nsp;*.xci;*.zip)\0*.nro;*.nsp;*.xci;*.zip\0All files\0*.*\0\0").encode_utf16().collect();
+    let titulo: Vec<u16> = tx!("Enviar pro Switch\0", "Send to Switch\0").encode_utf16().collect();
     let mut o: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     o.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     o.lpstrFilter = filtro.as_ptr();
@@ -1161,7 +1184,7 @@ fn iniciar_switch(ui: &Painel, cfg: config::Config) {
                 let remoto = switch::destino(&local);
                 em_ui(&w, {
                     let nome = nome.clone();
-                    move |ui| ui.set_switch_status(format!("enviando {nome}…").into())
+                    move |ui| ui.set_switch_status(tx!("enviando {nome}…", "sending {nome}…").into())
                 });
                 let e = config::EnvioRapido { nome: nome.clone(), local: local.to_string_lossy().into(), remoto: remoto.clone() };
                 let r = switch::enviar(&cfg, &e);
@@ -1169,7 +1192,7 @@ fn iniciar_switch(ui: &Painel, cfg: config::Config) {
                 let ok = r.is_ok();
                 let msg = match r {
                     Ok(n) => format!("{nome} → {remoto} ({} KB)", n / 1024),
-                    Err(err) => format!("falhou: {err}"),
+                    Err(err) => tx!("falhou: {err}", "failed: {err}"),
                 };
                 let lista = {
                     let mut h = hist.lock().unwrap();
@@ -1204,7 +1227,7 @@ fn iniciar_switch(ui: &Painel, cfg: config::Config) {
                 if !atual.starts_with("enviando") {
                     ui.set_switch_status(match r {
                         Some(_) => SharedString::from("online"),
-                        None => SharedString::from("offline (sys-ftpd desligado?)"),
+                        None => SharedString::from(tx!("offline (sys-ftpd desligado?)", "offline (is sys-ftpd off?)")),
                     });
                 }
             });
@@ -1245,7 +1268,7 @@ fn iniciar_git(ui: &Painel, cfg: config::Config) {
     std::thread::Builder::new()
         .name("git".into())
         .spawn(move || loop {
-            em_ui(&fraco, |ui| ui.set_repos_status("verificando…".into()));
+            em_ui(&fraco, |ui| ui.set_repos_status(tx!("verificando…", "checking…").into()));
             let repos = git::listar(&cfg.pasta_projetos);
             let pendentes = repos.iter().filter(|r| r.pendentes > 0 || r.frente > 0).count();
             let lista: Vec<Repo> = repos
@@ -1262,7 +1285,7 @@ fn iniciar_git(ui: &Painel, cfg: config::Config) {
             let total = lista.len();
             em_ui(&fraco, move |ui| {
                 ui.set_repos(ModelRc::new(VecModel::from(lista)));
-                ui.set_repos_status(format!("{pendentes} de {total} com pendências").into());
+                ui.set_repos_status(tx!("{pendentes} de {total} com pendências", "{pendentes} of {total} with changes").into());
             });
             // espera o intervalo ou um clique em "Atualizar" (ou a janela reabrir);
             // com a janela escondida o intervalo passa sem rodar git
@@ -1307,7 +1330,7 @@ fn linhas_rgb() -> ModelRc<LinhaRgb> {
                 LinhaRgb {
                     nome: nome_peca(aj.peca).into(),
                     ok: ok[i],
-                    efeitos: ModelRc::new(VecModel::from(ef.iter().map(|e| SharedString::from(e.nome)).collect::<Vec<_>>())),
+                    efeitos: ModelRc::new(VecModel::from(ef.iter().map(|e| SharedString::from(idioma::termo(e.nome))).collect::<Vec<_>>())),
                     usa_cor: ModelRc::new(VecModel::from(ef.iter().map(|e| e.usa_cor).collect::<Vec<_>>())),
                     usa_vel: ModelRc::new(VecModel::from(ef.iter().map(|e| e.usa_velocidade).collect::<Vec<_>>())),
                     tem_brilho: rgb::tem_brilho(aj.peca),
@@ -1330,15 +1353,20 @@ fn linhas_rgb() -> ModelRc<LinhaRgb> {
     ModelRc::new(VecModel::from(linhas))
 }
 
+/// O nome configurado, ou o genérico quando está vazio.
+fn ou(nome: &str, generico: String) -> String {
+    if nome.trim().is_empty() { generico } else { nome.to_string() }
+}
+
 fn nome_peca(p: rgb::Peca) -> String {
     NOMES.with(|n| {
         let n = n.borrow();
         match p {
-            rgb::Peca::Ram1 => n.ram1.clone(),
-            rgb::Peca::Ram2 => n.ram2.clone(),
-            rgb::Peca::Gpu => n.gpu.clone(),
-            rgb::Peca::Teclado => n.teclado.clone(),
-            rgb::Peca::Mouse => n.mouse.clone(),
+            rgb::Peca::Ram1 => ou(&n.ram1, tx!("Memória 1", "Memory 1")),
+            rgb::Peca::Ram2 => ou(&n.ram2, tx!("Memória 2", "Memory 2")),
+            rgb::Peca::Gpu => ou(&n.gpu, tx!("Placa de vídeo", "Graphics card")),
+            rgb::Peca::Teclado => ou(&n.teclado, tx!("Teclado", "Keyboard")),
+            rgb::Peca::Mouse => ou(&n.mouse, tx!("Mouse", "Mouse")),
         }
     })
 }
@@ -1384,7 +1412,7 @@ fn iniciar_rgb(ui: &Painel, cfg: config::Config) {
     ui.on_rgb_todas(move |hex| {
         let Some(cor) = hex_para_rgb(&hex) else {
             if let Some(ui) = fraco.upgrade() {
-                ui.set_rgb_status("cor inválida, use RRGGBB".into());
+                ui.set_rgb_status(tx!("cor inválida, use RRGGBB", "invalid color, use RRGGBB").into());
             }
             return;
         };
@@ -1413,8 +1441,8 @@ fn modelo_macros(lista: &[atalhos::Macro]) -> ModelRc<MacroItem> {
 
 fn iniciar_hardware(ui: &Painel, nomes: &config::Nomes) {
     let curto = |s: &str| s.trim_start_matches("Razer ").to_string();
-    ui.set_hw_nome_mouse(curto(&nomes.mouse).into());
-    ui.set_hw_nome_teclado(curto(&nomes.teclado).into());
+    ui.set_hw_nome_mouse(curto(&ou(&nomes.mouse, tx!("Mouse", "Mouse"))).into());
+    ui.set_hw_nome_teclado(curto(&ou(&nomes.teclado, tx!("Teclado", "Keyboard"))).into());
     let fraco = ui.as_weak();
     let tx = hardware::iniciar(move |e| {
         em_ui(&fraco, move |ui| {
@@ -1426,7 +1454,7 @@ fn iniciar_hardware(ui: &Painel, nomes: &config::Nomes) {
             let texto = if !e.texto.is_empty() {
                 e.texto
             } else if e.modo_jogo {
-                "modo jogo ligado".into()
+                tx!("modo jogo ligado", "game mode on").into()
             } else {
                 String::new()
             };
@@ -1452,18 +1480,18 @@ fn iniciar_hardware(ui: &Painel, nomes: &config::Nomes) {
         let Some(ui) = fraco.upgrade() else { return };
         let atalho = atalho.trim().to_string();
         if atalhos::interpretar_atalho(&atalho).is_none() {
-            ui.set_hw_status("atalho inválido: use algo como Ctrl+Alt+1 ou Ctrl+Shift+F5".into());
+            ui.set_hw_status(tx!("atalho inválido: use algo como Ctrl+Alt+1 ou Ctrl+Shift+F5", "invalid shortcut: use something like Ctrl+Alt+1 or Ctrl+Shift+F5").into());
             return;
         }
         if texto.is_empty() {
-            ui.set_hw_status("escreva o que a macro deve fazer".into());
+            ui.set_hw_status(tx!("escreva o que a macro deve fazer", "write what the macro should do").into());
             return;
         }
         l.borrow_mut().retain(|m| !m.atalho.eq_ignore_ascii_case(&atalho));
         l.borrow_mut().push(atalhos::Macro { atalho: atalho.clone(), texto: texto.to_string() });
         atalhos::definir(l.borrow().clone());
         ui.set_macros(modelo_macros(&l.borrow()));
-        ui.set_hw_status(format!("macro {atalho} salva").into());
+        ui.set_hw_status(tx!("macro {atalho} salva", "macro {atalho} saved").into());
     });
     let (l, fraco) = (lista, ui.as_weak());
     ui.on_macro_apagar(move |i| {

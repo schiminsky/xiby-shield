@@ -24,13 +24,13 @@ pub enum Peca {
 pub const PECAS: [Peca; 5] = [Peca::Ram1, Peca::Ram2, Peca::Gpu, Peca::Teclado, Peca::Mouse];
 
 impl Peca {
-    pub fn nome(self) -> &'static str {
+    pub fn nome(self) -> String {
         match self {
-            Peca::Ram1 => "Memória 1",
-            Peca::Ram2 => "Memória 2",
-            Peca::Gpu => "Placa de vídeo",
-            Peca::Teclado => "Teclado",
-            Peca::Mouse => "Mouse",
+            Peca::Ram1 => tx!("Memória 1", "Memory 1"),
+            Peca::Ram2 => tx!("Memória 2", "Memory 2"),
+            Peca::Gpu => tx!("Placa de vídeo", "Graphics card"),
+            Peca::Teclado => tx!("Teclado", "Keyboard"),
+            Peca::Mouse => tx!("Mouse", "Mouse"),
         }
     }
     pub fn indice(self) -> usize {
@@ -211,17 +211,17 @@ impl Pecas {
                 let i = if a.peca == Peca::Ram1 { 0 } else { 1 };
                 match (&self.smbus, self.rams.get(i)) {
                     (Some(b), Some(chip)) => chip.aplicar(b, m, a.cor, a.velocidade, gravar),
-                    (None, _) => Err(format!("barramento das memórias: {}", self.erro_smbus)),
-                    _ => Err("pente não encontrado".into()),
+                    (None, _) => Err(tx!("barramento das memórias: {}", "memory bus: {}", self.erro_smbus)),
+                    _ => Err(tx!("pente não encontrado", "memory stick not found").into()),
                 }
             }
             (Peca::Gpu, Modo::Ene(m)) => match &self.gpu {
                 Some(g) => g.aplicar(m, a.cor, a.velocidade, gravar),
-                None => Err("placa de vídeo não encontrada".into()),
+                None => Err(tx!("placa de vídeo não encontrada", "graphics card not found").into()),
             },
             (Peca::Teclado | Peca::Mouse, Modo::Razer(e)) => {
                 let r = if a.peca == Peca::Teclado { &self.teclado } else { &self.mouse };
-                let Some(r) = r else { return Err("não encontrado".into()) };
+                let Some(r) = r else { return Err(tx!("não encontrado", "not found").into()) };
                 // o mouse só tem LED verde
                 let cor = if a.peca == Peca::Mouse { (0, 255, 0) } else { a.cor };
                 r.definir_efeito(e, cor, a.velocidade)?;
@@ -230,7 +230,7 @@ impl Pecas {
                 }
                 Ok(())
             }
-            _ => Err("efeito inválido".into()),
+            _ => Err(tx!("efeito inválido", "invalid effect").into()),
         }
     }
 }
@@ -248,7 +248,7 @@ pub fn iniciar(avisar: impl Fn(Evento) + Send + 'static) -> Sender<Comando> {
 
 fn resumo(ok: [bool; 5]) -> String {
     let n = ok.iter().filter(|b| **b).count();
-    if n == 5 { "5 de 5 peças prontas".into() } else { format!("{n} de 5 peças encontradas") }
+    if n == 5 { tx!("5 de 5 peças prontas", "5 of 5 devices ready").into() } else { tx!("{n} de 5 peças encontradas", "{n} of 5 devices found") }
 }
 
 fn laco(rx: Receiver<Comando>, avisar: impl Fn(Evento)) {

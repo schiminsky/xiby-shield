@@ -59,12 +59,12 @@ impl Modulo {
             let mut h: Handle = std::ptr::null_mut();
             let hr = (l.open)(&mut h);
             if hr < 0 {
-                return Err(format!("Não abriu o PawnIO (0x{hr:08X}). O Xiby Shield está rodando como administrador?"));
+                return Err(tx!("Não abriu o PawnIO (0x{hr:08X}). O Xiby Shield está rodando como administrador?", "Couldn't open PawnIO (0x{hr:08X}). Is Xiby Shield running as administrator?"));
             }
             let hr = (l.load)(h, blob.as_ptr(), blob.len());
             if hr < 0 {
                 (l.close)(h);
-                return Err(format!("O PawnIO recusou o módulo {nome} (0x{hr:08X})."));
+                return Err(tx!("O PawnIO recusou o módulo {nome} (0x{hr:08X}).", "PawnIO refused the {nome} module (0x{hr:08X})."));
             }
             Ok(Modulo { h })
         }

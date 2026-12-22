@@ -98,7 +98,7 @@ pub fn carregar() -> Vec<Nota> {
     let mut v: Vec<Nota> = std::fs::read_to_string(arquivo())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| vec![Nota::nova("Bem-vindo ao Xiby Shield! Clique aqui pra editar.".into(), 0, 0.0, 0.0, 1)]);
+        .unwrap_or_else(|| vec![Nota::nova(tx!("Bem-vindo ao Xiby Shield! Clique aqui pra editar.", "Welcome to Xiby Shield! Click here to edit.").into(), 0, 0.0, 0.0, 1)]);
     // post-its da versão em fila: lado a lado, como estavam
     for (i, n) in v.iter_mut().enumerate() {
         if n.w <= 0.0 || n.h <= 0.0 {

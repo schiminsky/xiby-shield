@@ -70,7 +70,7 @@ fn laco(rx: Receiver<Comando>, avisar: impl Fn(Estado)) {
             mouse = None; // reabre na próxima
         }
         if let Some(Err(e)) = r_teclado {
-            texto = format!("teclado: {e}");
+            texto = tx!("teclado: {e}", "keyboard: {e}");
             teclado = None;
         }
 

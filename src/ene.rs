@@ -111,7 +111,7 @@ impl Ene {
         }
         ok = ok && reg_escrever(bus, d, REG_APPLY, APLICAR);
         if !ok {
-            return Err("o chip de LED recusou a escrita".into());
+            return Err(tx!("o chip de LED recusou a escrita", "the LED chip refused the write").into());
         }
         if gravar {
             reg_escrever(bus, d, REG_APPLY, SALVAR);

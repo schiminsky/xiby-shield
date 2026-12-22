@@ -152,7 +152,7 @@ fn pedir_token(http: &reqwest::blocking::Client, form: &[(&str, &str)]) -> Resul
     let st = r.status();
     let v: Value = serde_json::from_str(&r.text().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     if !st.is_success() {
-        return Err(v.get("error_description").or(v.get("error")).and_then(|e| e.as_str()).unwrap_or("erro no login").to_string());
+        return Err(v.get("error_description").or(v.get("error")).and_then(|e| e.as_str()).map(String::from).unwrap_or_else(|| tx!("erro no login", "login error")));
     }
     let acesso = v["access_token"].as_str().ok_or("sem access_token")?.to_string();
     let exp = v["expires_in"].as_u64().unwrap_or(3600);
@@ -168,7 +168,7 @@ fn login(http: &reqwest::blocking::Client, client_id: &str) -> Result<(Token, St
         desafio.as_str(),
         enc(ESCOPOS)
     );
-    let ouvinte = std::net::TcpListener::bind("127.0.0.1:8898").map_err(|e| format!("porta 8898 ocupada: {e}"))?;
+    let ouvinte = std::net::TcpListener::bind("127.0.0.1:8898").map_err(|e| tx!("porta 8898 ocupada: {e}", "port 8898 is in use: {e}"))?;
     ouvinte.set_nonblocking(true).map_err(|e| e.to_string())?;
     // O explorer abre o navegador do usuário (não um navegador elevado), mas não aceita bem o
     // link comprido do Spotify: abre um endereço curto daqui, que redireciona pro login.
@@ -177,7 +177,7 @@ fn login(http: &reqwest::blocking::Client, client_id: &str) -> Result<(Token, St
     let limite = Instant::now() + Duration::from_secs(300);
     let codigo = loop {
         if Instant::now() > limite {
-            return Err("o login demorou demais".into());
+            return Err(tx!("o login demorou demais", "the login took too long").into());
         }
         match ouvinte.accept() {
             Ok((mut s, _)) => {
@@ -212,7 +212,7 @@ fn login(http: &reqwest::blocking::Client, client_id: &str) -> Result<(Token, St
                 let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}", corpo.len());
                 match (codigo, erro) {
                     (Some(c), _) => break c,
-                    (_, e) => return Err(format!("login recusado: {}", e.unwrap_or_default())),
+                    (_, e) => return Err(tx!("login recusado: {}", "login refused: {}", e.unwrap_or_default())),
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(200)),
@@ -229,7 +229,7 @@ fn login(http: &reqwest::blocking::Client, client_id: &str) -> Result<(Token, St
             ("code_verifier", verificador.secret()),
         ],
     )?;
-    Ok((t, refresh.ok_or("o Spotify não mandou refresh token")?))
+    Ok((t, refresh.ok_or(tx!("o Spotify não mandou refresh token", "Spotify didn't send a refresh token"))?))
 }
 
 // ------------------------------------------------------------------ Web API
@@ -251,7 +251,7 @@ impl Api {
         }
         let refresh = if self.web { salvo.web_refresh.clone() } else { salvo.refresh_token.clone() };
         if refresh.is_empty() || self.client_id.is_empty() {
-            return Err("sem login".into());
+            return Err(tx!("sem login", "not logged in").into());
         }
         let (t, novo) = pedir_token(&self.http, &[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &self.client_id)])?;
         if let Some(r) = novo {
@@ -434,8 +434,8 @@ async fn playlists(session: &Session) -> Result<Vec<Item>, String> {
         let attr = c.meta_items.get(i).map(|m| m.attributes.get_or_default().clone()).unwrap_or_default();
         let nome = attr.name().to_string();
         v.push(Item {
-            nome: if nome.is_empty() { "(sem nome)".into() } else { nome },
-            sub: c.meta_items.get(i).map(|m| format!("{} músicas", m.length())).unwrap_or_default(),
+            nome: if nome.is_empty() { tx!("(sem nome)", "(untitled)").into() } else { nome },
+            sub: c.meta_items.get(i).map(|m| tx!("{} músicas", "{} songs", m.length())).unwrap_or_default(),
             uri,
             // playlist sem foto própria: o Spotify monta um mosaico, que vem em picture_size
             capa: if !attr.picture().is_empty() {
@@ -870,7 +870,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
             let mut web = Api { http: http.clone(), client_id: salvo.web_client_id.clone(), token: None, web: true };
             let web_status = |s: &Salvo| -> Evento {
                 if s.web_client_id.is_empty() {
-                    Evento::Web { ligado: false, id: String::new(), texto: "não configurado: busca e álbuns usam o caminho interno".into() }
+                    Evento::Web { ligado: false, id: String::new(), texto: tx!("não configurado: busca e álbuns usam o caminho interno", "not set up: search and albums use the internal path").into() }
                 } else if s.web_refresh.is_empty() {
                     Evento::Web { ligado: false, id: s.web_client_id.clone(), texto: "falta entrar com este app".into() }
                 } else {
@@ -906,7 +906,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
             let login_status = |logado: bool, texto: &str| ao_evento(Evento::Login { logado, texto: texto.to_string() });
 
             if salvo.refresh_token.is_empty() {
-                login_status(false, "entre com a sua conta Premium");
+                login_status(false, &tx!("entre com a sua conta Premium", "log in with your Premium account"));
             }
 
             loop {
@@ -919,10 +919,10 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             }
                             iniciar_aparelho(salvo.device_id.clone(), volume, acesso.clone(), controle.clone(), sessao.clone(), tx_int.clone());
                             aparelho_ligado = true;
-                            login_status(true, "conectando…");
-                            ao_evento(Evento::Playlists(vec!["Músicas curtidas".into()]));
+                            login_status(true, &tx!("conectando…", "connecting…"));
+                            ao_evento(Evento::Playlists(vec![tx!("Músicas curtidas", "Liked Songs").into()]));
                         }
-                        Err(e) => login_status(false, &format!("login expirou ({e}), entre de novo")),
+                        Err(e) => login_status(false, &tx!("login expirou ({e}), entre de novo", "login expired ({e}), log in again")),
                     }
                 }
 
@@ -964,12 +964,12 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                         Interno::Repetir(b) => repetir = b,
                         Interno::Usuario(u) => {
                             usuario = u;
-                            login_status(true, "pronto");
+                            login_status(true, &tx!("pronto", "ready"));
                         }
                         Interno::Playlists(v) => {
-                            let mut nomes = vec!["Músicas curtidas".to_string()];
+                            let mut nomes = vec![tx!("Músicas curtidas", "Liked Songs").to_string()];
                             playlists = vec![String::new()];
-                            lista_playlists = vec![Item { nome: "Músicas curtidas".into(), sub: "suas músicas salvas".into(), uri: String::new(), capa: String::new() }];
+                            lista_playlists = vec![Item { nome: tx!("Músicas curtidas", "Liked Songs").into(), sub: tx!("suas músicas salvas", "your saved songs").into(), uri: String::new(), capa: String::new() }];
                             for it in v {
                                 nomes.push(it.nome.clone());
                                 playlists.push(it.uri.clone());
@@ -984,7 +984,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                         Interno::Lista { aba, itens } => {
                             let i = aba.clamp(0, 3) as usize;
                             gaveta[i] = itens;
-                            let aviso = if gaveta[i].is_empty() { "nada aqui" } else { "" };
+                            let aviso = &if gaveta[i].is_empty() { tx!("nada aqui", "nothing here") } else { String::new() };
                             let atual = if aba == 0 || aba == 3 { faixa_uri.clone() } else { contexto.clone() };
                             mostrar_aba(aba, &gaveta[i], &atual, aviso, &tx_int, &http, &ao_evento);
                         }
@@ -993,7 +993,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             // mostra o erro dentro da própria aba (com o que já tinha, se tinha)
                             let i = aba.clamp(0, 3) as usize;
                             if gaveta[i].is_empty() {
-                                ao_evento(Evento::Gaveta { aba, itens: vec![], aviso: format!("não consegui carregar: {erro}") });
+                                ao_evento(Evento::Gaveta { aba, itens: vec![], aviso: tx!("não consegui carregar: {erro}", "couldn't load: {erro}") });
                             }
                         }
                         Interno::Erro(e) => login_status(true, &e),
@@ -1021,10 +1021,10 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                 let Ok(c) = rx.recv_timeout(espera) else { continue };
                 let spirc = || controle.lock().ok().and_then(|c| c.clone());
                 let r: Result<(), String> = (|| {
-                    let s = || spirc().ok_or_else(|| "o aparelho ainda está conectando".to_string());
+                    let s = || spirc().ok_or_else(|| tx!("o aparelho ainda está conectando", "the device is still connecting").to_string());
                     match c {
                         Comando::Entrar => {
-                            login_status(false, "entre pelo navegador (ou abra 127.0.0.1:8898)");
+                            login_status(false, &tx!("entre pelo navegador (ou abra 127.0.0.1:8898)", "log in through the browser (or open 127.0.0.1:8898)"));
                             let (t, refresh) = login(&http, &client_id)?;
                             salvo.refresh_token = refresh;
                             salvar(&salvo);
@@ -1041,7 +1041,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             salvar(&salvo);
                             let _ = std::fs::remove_file(pasta().join("credentials.json"));
                             api.token = None;
-                            login_status(false, "saiu da conta");
+                            login_status(false, &tx!("saiu da conta", "logged out"));
                         }
                         Comando::TocarPausar => {
                             let x = s()?;
@@ -1092,7 +1092,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             web = Api { http: http.clone(), client_id: id.clone(), token: None, web: true };
                             salvar(&salvo);
                             if !id.is_empty() {
-                                ao_evento(Evento::Web { ligado: false, id: id.clone(), texto: "autorize no navegador que abriu…".into() });
+                                ao_evento(Evento::Web { ligado: false, id: id.clone(), texto: tx!("autorize no navegador que abriu…", "authorize in the browser that opened…").into() });
                                 match login(&http, &id) {
                                     Ok((t, refresh)) => {
                                         salvo.web_refresh = refresh;
@@ -1101,7 +1101,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                                         gaveta[2].clear();
                                     }
                                     Err(e) => {
-                                        ao_evento(Evento::Web { ligado: false, id, texto: format!("não deu: {e}") });
+                                        ao_evento(Evento::Web { ligado: false, id, texto: tx!("não deu: {e}", "didn't work: {e}") });
                                         return Ok(());
                                     }
                                 }
@@ -1112,21 +1112,21 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             aba_aberta = aba;
                             match aba {
                                 0 if !salvo.web_refresh.is_empty() && fila_web(&mut web, &mut salvo).map(|v| gaveta[0] = v).is_ok() => {
-                                    mostrar_aba(0, &gaveta[0], &faixa_uri, if gaveta[0].is_empty() { "fila vazia" } else { "" }, &tx_int, &http, &ao_evento);
+                                    mostrar_aba(0, &gaveta[0], &faixa_uri, &if gaveta[0].is_empty() { tx!("fila vazia", "queue is empty") } else { String::new() }, &tx_int, &http, &ao_evento);
                                 }
                                 0 => {
                                     if contexto.is_empty() {
-                                        ao_evento(Evento::Gaveta { aba, itens: vec![], aviso: "Escolha uma playlist ou álbum pra ver as músicas aqui".into() });
+                                        ao_evento(Evento::Gaveta { aba, itens: vec![], aviso: tx!("Escolha uma playlist ou álbum pra ver as músicas aqui", "Pick a playlist or album to see its songs here").into() });
                                     } else {
                                         // mostra o que já tinha e atualiza em segundo plano
-                                        mostrar_aba(0, &gaveta[0], &faixa_uri, if gaveta[0].is_empty() { "carregando…" } else { "" }, &tx_int, &http, &ao_evento);
+                                        mostrar_aba(0, &gaveta[0], &faixa_uri, &if gaveta[0].is_empty() { tx!("carregando…", "loading…") } else { String::new() }, &tx_int, &http, &ao_evento);
                                         let ctx = contexto.clone();
                                         pedir_aba(&sessao, &tx_int, 0, move |sess| async move { faixas(&sess, &ctx, 100).await });
                                     }
                                 }
                                 1 => {
                                     gaveta[1] = lista_playlists.clone();
-                                    mostrar_aba(1, &gaveta[1], &contexto, if gaveta[1].is_empty() { "carregando…" } else { "" }, &tx_int, &http, &ao_evento);
+                                    mostrar_aba(1, &gaveta[1], &contexto, &if gaveta[1].is_empty() { tx!("carregando…", "loading…") } else { String::new() }, &tx_int, &http, &ao_evento);
                                     // relê a lista (playlist salva agora no celular ou no navegador aparece)
                                     if let Some((h, sess)) = sessao.lock().ok().and_then(|x| x.clone()) {
                                         let t = tx_int.clone();
@@ -1138,15 +1138,15 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                                     }
                                 }
                                 2 if !salvo.web_refresh.is_empty() && albuns_web(&mut web, &mut salvo).map(|v| gaveta[2] = v).is_ok() => {
-                                    let aviso = if gaveta[2].is_empty() { "Nenhum álbum salvo" } else { "" };
+                                    let aviso = &if gaveta[2].is_empty() { tx!("Nenhum álbum salvo", "No saved albums") } else { String::new() };
                                     mostrar_aba(2, &gaveta[2], &contexto, aviso, &tx_int, &http, &ao_evento);
                                 }
                                 2 => {
-                                    let aviso = if gaveta[2].is_empty() { "carregando…" } else { "" };
+                                    let aviso = &if gaveta[2].is_empty() { tx!("carregando…", "loading…") } else { String::new() };
                                     mostrar_aba(2, &gaveta[2], &contexto, aviso, &tx_int, &http, &ao_evento);
                                     pedir_aba(&sessao, &tx_int, 2, |sess| async move { albuns_salvos(&sess).await });
                                 }
-                                _ => mostrar_aba(3, &gaveta[3], &faixa_uri, if gaveta[3].is_empty() { "Digite e aperte Enter" } else { "" }, &tx_int, &http, &ao_evento),
+                                _ => mostrar_aba(3, &gaveta[3], &faixa_uri, &if gaveta[3].is_empty() { tx!("Digite e aperte Enter", "Type and press Enter") } else { String::new() }, &tx_int, &http, &ao_evento),
                             }
                         }
                         Comando::ItemGaveta(aba, i) => {
@@ -1187,17 +1187,17 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             if q.is_empty() {
                                 return Ok(());
                             }
-                            ao_evento(Evento::Gaveta { aba: 3, itens: vec![], aviso: "buscando…".into() });
+                            ao_evento(Evento::Gaveta { aba: 3, itens: vec![], aviso: tx!("buscando…", "searching…").into() });
                             if !salvo.web_refresh.is_empty() {
                                 if let Ok(v) = buscar_web(&mut web, &mut salvo, &q) {
                                     gaveta[3] = v;
-                                    let aviso = if gaveta[3].is_empty() { "nada encontrado" } else { "" };
+                                    let aviso = &if gaveta[3].is_empty() { tx!("nada encontrado", "nothing found") } else { String::new() };
                                     mostrar_aba(3, &gaveta[3], &faixa_uri, aviso, &tx_int, &http, &ao_evento);
                                     return Ok(());
                                 }
                             }
                             if !pedir_aba(&sessao, &tx_int, 3, move |sess| async move { buscar(&sess, &q).await }) {
-                                return Err("o aparelho ainda está conectando".into());
+                                return Err(tx!("o aparelho ainda está conectando", "the device is still connecting").into());
                             }
                         }
                     }

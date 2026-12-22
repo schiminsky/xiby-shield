@@ -41,7 +41,7 @@ fn status(caminho: &Path, nome: String) -> StatusRepo {
         .output();
     let Ok(saida) = saida else {
         r.erro = true;
-        r.branch = "git não encontrado".into();
+        r.branch = tx!("git não encontrado", "git not found").into();
         return r;
     };
     if !saida.status.success() {

@@ -196,7 +196,7 @@ pub fn iniciar(fechar_ao_sair: bool, rx: std::sync::mpsc::Receiver<Comando>, ao_
                     let t = *sem_jogo_desde.get_or_insert_with(Instant::now);
                     if fechar_ao_sair && t.elapsed() > Duration::from_secs(30) {
                         url("steam://exit");
-                        aviso = Some(("Steam fechada depois do jogo".into(), Instant::now()));
+                        aviso = Some((tx!("Steam fechada depois do jogo", "Steam closed after the game").into(), Instant::now()));
                         abriu_pra_jogo = false;
                         jogou = false;
                         sem_jogo_desde = None;
@@ -208,9 +208,9 @@ pub fn iniciar(fechar_ao_sair: bool, rx: std::sync::mpsc::Receiver<Comando>, ao_
                 }
                 let texto = match aviso.as_ref().filter(|(_, q)| q.elapsed() < Duration::from_secs(20)) {
                     Some((t, _)) => t.clone(),
-                    None if jogo != 0 => format!("jogando {}", nomes.get(&jogo).cloned().unwrap_or_else(|| jogo.to_string())),
-                    None if aberta => format!("Steam aberta · {mb} MB"),
-                    None => "Steam fechada".into(),
+                    None if jogo != 0 => tx!("jogando {}", "playing {}", nomes.get(&jogo).cloned().unwrap_or_else(|| jogo.to_string())),
+                    None if aberta => tx!("Steam aberta · {mb} MB", "Steam open · {mb} MB"),
+                    None => tx!("Steam fechada", "Steam closed").into(),
                 };
                 ao_mudar(Estado { jogos: novos, aberta, jogando: jogo, texto });
 
@@ -230,12 +230,12 @@ pub fn iniciar(fechar_ao_sair: bool, rx: std::sync::mpsc::Receiver<Comando>, ao_
                                     }
                                     std::thread::sleep(Duration::from_secs(3));
                                 } else {
-                                    aviso = Some(("não consegui abrir a Steam".into(), Instant::now()));
+                                    aviso = Some((tx!("não consegui abrir a Steam", "couldn't open Steam").into(), Instant::now()));
                                     continue;
                                 }
                             }
                             url(&format!("steam://rungameid/{id}"));
-                            aviso = Some((format!("abrindo {}", nomes.get(&id).cloned().unwrap_or_default()), Instant::now()));
+                            aviso = Some((tx!("abrindo {}", "opening {}", nomes.get(&id).cloned().unwrap_or_default()), Instant::now()));
                         }
                         Comando::AbrirSteam => url("steam://open/main"),
                         Comando::FecharSteam => {

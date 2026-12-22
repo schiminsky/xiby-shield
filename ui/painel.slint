@@ -901,7 +901,7 @@ export component Painel inherits Window {
     callback steam-fechar-ao-sair-mudou(bool);
 
     // ---------- Configurações ----------
-    in property <[string]> cfg-saidas: ["Padrão do Windows"];
+    in property <[string]> cfg-saidas: [@tr("ui" => "Padrão do Windows")];
     in-out property <int> cfg-saida-idx: 0;
     in-out property <int> cfg-wsl-idx: 2;
     in-out property <bool> cfg-iniciar-windows: true;
@@ -917,6 +917,9 @@ export component Painel inherits Window {
     in-out property <bool> comp-reiniciar: false;
     callback comp-mudou(int, bool);
     callback reiniciar();
+    // idioma: 0 automático (o do Windows), 1 português, 2 inglês
+    in-out property <int> cfg-idioma-idx: 0;
+    callback cfg-idioma(int);
     // app próprio do Spotify (Client ID do developer.spotify.com)
     in property <bool> sp-web-ligado;
     in-out property <string> sp-web-id;
@@ -994,8 +997,8 @@ export component Painel inherits Window {
     changed rgb-linhas => { root.carregar-peca(); }
 
     // ---------- Teclado e mouse ----------
-    in property <string> hw-nome-mouse: "Mouse";
-    in property <string> hw-nome-teclado: "Teclado";
+    in property <string> hw-nome-mouse: @tr("ui" => "Mouse");
+    in property <string> hw-nome-teclado: @tr("ui" => "Teclado");
     in property <bool> hw-mouse-ok;
     in property <bool> hw-teclado-ok;
     in property <int> hw-dpi;
@@ -1114,10 +1117,19 @@ export component Painel inherits Window {
                             padding: Esp.p3;
                             padding-right: Esp.p4;
                             spacing: Esp.p2;
-                            Text { text: "Configurações"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
-                            Rotulo { text: "COMPONENTES"; height: Tam.t16; }
-                            Rotulo { text: "Desmarque o que você não usa: some da tela e para de rodar."; wrap: word-wrap; }
-                            for par[j] in [["CPU", "GPU"], ["Memória", "WSL"], ["RAM por app", "Switch (FTP)"], ["Periféricos e RGB", "Spotify"], ["Jogos (Steam)", "Post-its"], ["Projetos (git)", ""]]: HorizontalLayout {
+                            Text { text: @tr("ui" => "Configurações"); color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
+                            Linha {
+                                Rotulo { text: @tr("ui" => "idioma"); width: Tam.t96; }
+                                Seletor {
+                                    width: Tam.t128 + Esp.p4;
+                                    model: [@tr("ui" => "Automático"), "Português", "English"];
+                                    current-index <=> root.cfg-idioma-idx;
+                                    selected => { root.cfg-idioma(self.current-index); }
+                                }
+                            }
+                            Rotulo { text: @tr("ui" => "COMPONENTES"); height: Tam.t16; }
+                            Rotulo { text: @tr("ui" => "Desmarque o que você não usa: some da tela e para de rodar."); wrap: word-wrap; }
+                            for par[j] in [[@tr("ui" => "CPU"), @tr("ui" => "GPU")], [@tr("ui" => "Memória"), @tr("ui" => "WSL")], [@tr("ui" => "RAM por app"), @tr("ui" => "Switch (FTP)")], [@tr("ui" => "Periféricos e RGB"), @tr("ui" => "Spotify")], [@tr("ui" => "Jogos (Steam)"), @tr("ui" => "Post-its")], [@tr("ui" => "Projetos (git)"), ""]]: HorizontalLayout {
                                 height: Tam.controle;
                                 spacing: Esp.p2;
                                 CheckBox {
@@ -1133,15 +1145,15 @@ export component Painel inherits Window {
                                 }
                             }
                             if root.comp-reiniciar: Linha {
-                                Rotulo { text: "Reinicie para parar ou ligar de vez."; vertical-alignment: center; }
-                                Botao { texto: "Reiniciar agora"; cor: Tema.botao-ok; clicado => { root.reiniciar(); } }
+                                Rotulo { text: @tr("ui" => "Reinicie para parar ou ligar de vez."); vertical-alignment: center; }
+                                Botao { texto: @tr("ui" => "Reiniciar agora"); cor: Tema.botao-ok; clicado => { root.reiniciar(); } }
                             }
                             Rectangle { height: Tam.borda; background: Tema.borda; }
                             if root.comp-ligado[7]: VerticalLayout {
                                 spacing: Esp.p2;
-                                Rotulo { text: "SPOTIFY"; height: Tam.t16; }
+                                Rotulo { text: @tr("ui" => "SPOTIFY"); height: Tam.t16; }
                                 Linha {
-                                    Rotulo { text: "saída de som"; width: Tam.t96; }
+                                    Rotulo { text: @tr("ui" => "saída de som"); width: Tam.t96; }
                                     Seletor {
                                         width: Tam.t256 - Esp.p3;
                                         model: root.cfg-saidas;
@@ -1149,58 +1161,58 @@ export component Painel inherits Window {
                                         selected => { root.cfg-saida(self.current-index); }
                                     }
                                 }
-                                Rotulo { text: "\"Padrão do Windows\" acompanha a troca de saída (headset, monitor...)."; wrap: word-wrap; }
-                                Rotulo { text: "APP PRÓPRIO (opcional): busca, álbuns e fila sem o limite do Spotify"; wrap: word-wrap; }
+                                Rotulo { text: @tr("ui" => "\"Padrão do Windows\" acompanha a troca de saída (headset, monitor...)."); wrap: word-wrap; }
+                                Rotulo { text: @tr("ui" => "APP PRÓPRIO (opcional): busca, álbuns e fila sem o limite do Spotify"); wrap: word-wrap; }
                                 Linha {
-                                    Campo { horizontal-stretch: 1; text <=> root.sp-web-id; placeholder-text: "Client ID do seu app"; }
-                                    Botao { texto: root.sp-web-ligado ? "Reconectar" : "Conectar"; cor: Tema.botao-ok; clicado => { root.sp-web-entrar(root.sp-web-id); } }
+                                    Campo { horizontal-stretch: 1; text <=> root.sp-web-id; placeholder-text: @tr("ui" => "Client ID do seu app"); }
+                                    Botao { texto: root.sp-web-ligado ? @tr("ui" => "Reconectar") : @tr("ui" => "Conectar"); cor: Tema.botao-ok; clicado => { root.sp-web-entrar(root.sp-web-id); } }
                                 }
                                 Text { text: root.sp-web-texto; color: root.sp-web-ligado ? Tema.verde : Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap; }
                                 Text {
-                                    text: "Como criar: no painel do Spotify, \"Create app\", marque Web API e coloque a Redirect URI http://127.0.0.1:8898/login. Copie o Client ID pra cá.";
+                                    text: @tr("ui" => "Como criar: no painel do Spotify, \"Create app\", marque Web API e coloque a Redirect URI http://127.0.0.1:8898/login. Copie o Client ID pra cá.");
                                     color: Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap;
                                 }
                                 Linha {
-                                    Botao { texto: "Abrir painel do Spotify"; clicado => { root.sp-web-painel(); } }
-                                    Botao { texto: "Sair da conta do Spotify"; clicado => { root.sp-sair(); janela-cfg.close(); } }
+                                    Botao { texto: @tr("ui" => "Abrir painel do Spotify"); clicado => { root.sp-web-painel(); } }
+                                    Botao { texto: @tr("ui" => "Sair da conta do Spotify"); clicado => { root.sp-sair(); janela-cfg.close(); } }
                                 }
                                 Rectangle { height: Tam.borda; background: Tema.borda; }
                             }
                             if root.comp-ligado[3]: VerticalLayout {
                                 spacing: Esp.p2;
-                                Rotulo { text: "WSL"; height: Tam.t16; }
+                                Rotulo { text: @tr("ui" => "WSL"); height: Tam.t16; }
                                 Linha {
-                                    Rotulo { text: "desligar parado"; width: Tam.t96; }
+                                    Rotulo { text: @tr("ui" => "desligar parado"); width: Tam.t96; }
                                     Seletor {
                                         width: Tam.t128;
-                                        model: ["nunca", "após 5 min", "após 15 min", "após 30 min", "após 60 min"];
+                                        model: [@tr("ui" => "nunca"), @tr("ui" => "após 5 min"), @tr("ui" => "após 15 min"), @tr("ui" => "após 30 min"), @tr("ui" => "após 60 min")];
                                         current-index <=> root.cfg-wsl-idx;
                                         selected => { root.cfg-wsl(self.current-index); }
                                     }
                                 }
                                 Rectangle { height: Tam.borda; background: Tema.borda; }
                             }
-                            Rotulo { text: "JANELA"; height: Tam.t16; }
+                            Rotulo { text: @tr("ui" => "JANELA"); height: Tam.t16; }
                             CheckBox {
-                                text: "Abrir com o Windows (na bandeja)";
+                                text: @tr("ui" => "Abrir com o Windows (na bandeja)");
                                 checked <=> root.cfg-iniciar-windows;
                                 toggled => { root.cfg-iniciar-windows-mudou(self.checked); }
                             }
                             CheckBox {
-                                text: "Tela cheia (F11)";
+                                text: @tr("ui" => "Tela cheia (F11)");
                                 checked: root.tela-cheia;
                                 toggled => { root.tela-cheia = self.checked; root.tela-cheia-mudou(self.checked); }
                             }
                             Linha {
-                                Botao { texto: "Restaurar layout"; clicado => { root.cfg-restaurar-layout(); janela-cfg.close(); } }
-                                Botao { texto: "Abrir pasta de dados"; clicado => { root.cfg-abrir-pasta(); janela-cfg.close(); } }
+                                Botao { texto: @tr("ui" => "Restaurar layout"); clicado => { root.cfg-restaurar-layout(); janela-cfg.close(); } }
+                                Botao { texto: @tr("ui" => "Abrir pasta de dados"); clicado => { root.cfg-abrir-pasta(); janela-cfg.close(); } }
                             }
                         }
                         }
                     }
                 }
             }
-            Text { text: "Xiby Shield"; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+            Text { text: @tr("ui" => "Xiby Shield"); color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
         }
         // os cards esticam pra preencher a altura; se não couberem, a lateral rola em vez de cortar
         lateral-rola := ScrollView {
@@ -1219,7 +1231,7 @@ export component Painel inherits Window {
                     if k == 4: CardLateral {
                         vertical-stretch: 0;
                         sem-sobra: true;
-                        titulo: "RAM POR APP";
+                        titulo: @tr("ui" => "RAM POR APP");
                         clicavel: true;
                         clicado => { root.abrir-detalhe(4); }
                         arrastando: root.arr-atual == i;
@@ -1239,14 +1251,14 @@ export component Painel inherits Window {
                                     height: Tam.t16;
                                     Text { text: a.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; }
                                     Rectangle { }
-                                    Text { text: a.mb + " MB"; color: a.alerta ? Tema.vermelho : Tema.texto; font-size: Fonte.pequena; font-weight: a.alerta ? 700 : 400; vertical-alignment: center; }
+                                    Text { text: a.mb + @tr("ui" => " MB"); color: a.alerta ? Tema.vermelho : Tema.texto; font-size: Fonte.pequena; font-weight: a.alerta ? 700 : 400; vertical-alignment: center; }
                                 }
                                 Barra { fracao: a.limite > 0 ? a.mb / a.limite : 0; cor: a.alerta ? Tema.vermelho : Tema.azul; }
                             }
                         }
                     }
                     if k != 4: LinhaLateral {
-                        rotulo: k == 0 ? "CPU" : k == 1 ? "GPU" : k == 2 ? "MEM" : k == 3 ? "WSL" : k == 5 ? "SWITCH" : "PERIF.";
+                        rotulo: k == 0 ? @tr("ui" => "CPU") : k == 1 ? @tr("ui" => "GPU") : k == 2 ? @tr("ui" => "MEM") : k == 3 ? @tr("ui" => "WSL") : k == 5 ? @tr("ui" => "SWITCH") : @tr("ui" => "PERIF.");
                         arrastando: root.arr-atual == i;
                         clicado => {
                             if (k == 6) { root.perifericos-aberto = true; } else { root.abrir-detalhe(k); }
@@ -1266,17 +1278,17 @@ export component Painel inherits Window {
                         if k == 1: Rotulo { text: root.gpu-watts; }
                         // memória: GB e barra
                         if k == 2: Text { text: root.mem-usada; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; vertical-alignment: center; }
-                        if k == 2: Rotulo { text: "GB"; }
+                        if k == 2: Rotulo { text: @tr("ui" => "GB"); }
                         if k == 2: VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
                             Barra { fracao: root.ram-fracao; cor: root.ram-fracao > 0.85 ? Tema.vermelho : root.ram-fracao > 0.7 ? Tema.amarelo : Tema.verde; }
                         }
                         // WSL: RAM e interruptor
-                        if k == 3: Text { text: root.wsl-ligado ? root.wsl-txt : "desligado"; color: root.wsl-ligado ? Tema.texto : Tema.fraco; font-size: Fonte.normal; font-weight: root.wsl-ligado ? 700 : 400; vertical-alignment: center; }
+                        if k == 3: Text { text: root.wsl-ligado ? root.wsl-txt : @tr("ui" => "desligado"); color: root.wsl-ligado ? Tema.texto : Tema.fraco; font-size: Fonte.normal; font-weight: root.wsl-ligado ? 700 : 400; vertical-alignment: center; }
                         // Switch: bolinha + FTP
                         if k == 5: Ponto { cor: root.switch-online ? Tema.verde : Tema.vermelho; }
-                        if k == 5: Text { text: "FTP"; color: root.switch-online ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+                        if k == 5: Text { text: @tr("ui" => "FTP"); color: root.switch-online ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
                         // periféricos: a cor de cada peça
                         if k == 6: HorizontalLayout {
                             spacing: Esp.p1;
@@ -1300,7 +1312,7 @@ export component Painel inherits Window {
                                 mudou(v) => { if (v) { root.wsl-ligar(); } else { root.wsl-desligar(); } }
                             }
                         }
-                        if k == 5: Rotulo { text: root.switch-online ? "online" : "offline"; }
+                        if k == 5: Rotulo { text: root.switch-online ? @tr("ui" => "online") : @tr("ui" => "offline"); }
                         if k == 6: Rotulo { text: "›"; }
                     }
                 }
@@ -1344,13 +1356,13 @@ export component Painel inherits Window {
                 if !root.sp-logado: VerticalLayout {
                     padding: Esp.p3;
                     spacing: Esp.p2;
-                    Text { text: "SPOTIFY"; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; }
+                    Text { text: @tr("ui" => "SPOTIFY"); color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; }
                     Text {
-                        text: "O Xiby vira um aparelho do Spotify (aparece no app do celular também). Precisa da conta Premium.";
+                        text: @tr("ui" => "O Xiby vira um aparelho do Spotify (aparece no app do celular também). Precisa da conta Premium.");
                         color: Tema.fraco; font-size: Fonte.pequena; wrap: word-wrap;
                     }
                     Linha {
-                        Botao { texto: "Entrar no Spotify"; cor: Tema.botao-ok; clicado => { root.sp-entrar(); } }
+                        Botao { texto: @tr("ui" => "Entrar no Spotify"); cor: Tema.botao-ok; clicado => { root.sp-entrar(); } }
                     }
                     Rotulo { text: root.sp-status; height: Tam.t16; }
                     Rectangle { }
@@ -1373,7 +1385,7 @@ export component Painel inherits Window {
                             // espaço pra alça
                             padding-right: Tam.t32 + Esp.p2;
                             spacing: Esp.p1;
-                            Text { text: root.sp-tem-musica ? root.sp-musica : "Nada tocando aqui"; color: Tema.texto; font-size: Fonte.normal * 1.15; font-weight: 700; overflow: elide; }
+                            Text { text: root.sp-tem-musica ? root.sp-musica : @tr("ui" => "Nada tocando aqui"); color: Tema.texto; font-size: Fonte.normal * 1.15; font-weight: 700; overflow: elide; }
                             Text {
                                 text: root.sp-tem-musica ? root.sp-artista + "  ·  " + root.sp-status : root.sp-status;
                                 color: Tema.fraco; font-size: Fonte.pequena; overflow: elide;
@@ -1447,7 +1459,7 @@ export component Painel inherits Window {
                                         Flutuante {
                                             VerticalLayout {
                                                 padding: Esp.p1;
-                                                Rotulo { text: "  Saída de som do Windows"; height: Tam.t16 + Esp.p2; }
+                                                Rotulo { text: @tr("ui" => "  Saída de som do Windows"); height: Tam.t16 + Esp.p2; }
                                                 for o[i] in root.saidas: Rectangle {
                                                     height: Tam.controle;
                                                     border-radius: Tam.raio;
@@ -1518,7 +1530,7 @@ export component Painel inherits Window {
                             HorizontalLayout {
                                 height: Tam.controle;
                                 spacing: Esp.p1;
-                                for nome[a] in ["Fila", "Playlists", "Álbuns", "Buscar"]: Rectangle {
+                                for nome[a] in [@tr("ui" => "Fila"), @tr("ui" => "Playlists"), @tr("ui" => "Álbuns"), @tr("ui" => "Buscar")]: Rectangle {
                                     min-width: tt-aba.preferred-width + Esp.p3;
                                     border-radius: Tam.raio;
                                     background: root.sp-aba == a ? Tema.botao : transparent;
@@ -1532,7 +1544,7 @@ export component Painel inherits Window {
                                 }
                             }
                             if root.sp-aba == 3: Campo {
-                                placeholder-text: "Buscar música e apertar Enter";
+                                placeholder-text: @tr("ui" => "Buscar música e apertar Enter");
                                 accepted(t) => { root.sp-buscar(t); }
                             }
                             if root.sp-aviso != "": Rotulo { text: root.sp-aviso; height: Tam.t32; horizontal-alignment: center; }
@@ -1577,9 +1589,9 @@ export component Painel inherits Window {
                 mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
                 redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
                 previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
-                titulo: "JOGOS";
+                titulo: @tr("ui" => "JOGOS");
                 canto: root.steam-status;
-                if root.jogos.length == 0: Text { text: "Nenhum jogo instalado na Steam."; color: Tema.fraco; font-size: Fonte.normal; }
+                if root.jogos.length == 0: Text { text: @tr("ui" => "Nenhum jogo instalado na Steam."); color: Tema.fraco; font-size: Fonte.normal; }
                 grade := Flickable {
                     vertical-stretch: 1;
                     // quadradinhos no formato da capa da Steam (460x215)
@@ -1616,10 +1628,10 @@ export component Painel inherits Window {
                     }
                 }
                 Linha {
-                    Botao { texto: "Abrir Steam"; clicado => { root.steam-abrir(); } }
-                    Botao { texto: "Fechar Steam"; ativo: root.steam-aberta; clicado => { root.steam-fechar(); } }
+                    Botao { texto: @tr("ui" => "Abrir Steam"); clicado => { root.steam-abrir(); } }
+                    Botao { texto: @tr("ui" => "Fechar Steam"); ativo: root.steam-aberta; clicado => { root.steam-fechar(); } }
                     CheckBox {
-                        text: "Fechar a Steam quando sair do jogo";
+                        text: @tr("ui" => "Fechar a Steam quando sair do jogo");
                         checked <=> root.steam-fechar-ao-sair;
                         toggled => { root.steam-fechar-ao-sair-mudou(self.checked); }
                     }
@@ -1645,7 +1657,7 @@ export component Painel inherits Window {
                         double-clicked => { root.postit-novo-em(self.mouse-x / Escala.k, self.mouse-y / Escala.k); }
                     }
                     if root.postits.length == 0: Text {
-                        text: "Clique duas vezes pra criar um lembrete";
+                        text: @tr("ui" => "Clique duas vezes pra criar um lembrete");
                         color: Tema.fraco;
                         font-size: Fonte.normal;
                         horizontal-alignment: center;
@@ -1971,10 +1983,10 @@ export component Painel inherits Window {
                 mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
                 redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
                 previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
-                titulo: "PROJETOS · GIT";
+                titulo: @tr("ui" => "PROJETOS · GIT");
                 canto: root.repos-status;
                 Linha {
-                    Botao { texto: "Atualizar"; clicado => { root.atualizar-repos(); } }
+                    Botao { texto: @tr("ui" => "Atualizar"); clicado => { root.atualizar-repos(); } }
                 }
                 ListView {
                     vertical-stretch: 1;
@@ -2014,12 +2026,12 @@ export component Painel inherits Window {
                                 VerticalLayout {
                                     padding: Esp.p1;
                                     ItemMenu {
-                                        texto: "Abrir com VS Code";
+                                        texto: @tr("ui" => "Abrir com VS Code");
                                         icone: "M 5 4 L 1 8 L 5 12 M 11 4 L 15 8 L 11 12";
                                         clicado => { root.abrir-repo-code(r.nome); menu-repo.close(); }
                                     }
                                     ItemMenu {
-                                        texto: "Abrir pasta";
+                                        texto: @tr("ui" => "Abrir pasta");
                                         icone: "M 1 4 L 6 4 L 8 6 L 15 6 L 15 13 L 1 13 Z";
                                         clicado => { root.abrir-repo(r.nome); menu-repo.close(); }
                                     }
@@ -2057,7 +2069,7 @@ export component Painel inherits Window {
                 HorizontalLayout {
                     height: Tam.t32;
                     spacing: Esp.p2;
-                    Text { text: "PERIFÉRICOS"; color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+                    Text { text: @tr("ui" => "PERIFÉRICOS"); color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
                     Text { text: root.rgb-status; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     BotaoBarra {
                         clicado => { root.perifericos-aberto = false; }
@@ -2093,7 +2105,7 @@ export component Painel inherits Window {
                                     }
                                     Text { text: l.nome; color: l.ok ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                                     Text {
-                                        text: l.tipo == 3 && root.hw-dpi > 0 ? root.hw-dpi + " dpi" : l.efeitos[l.efeito];
+                                        text: l.tipo == 3 && root.hw-dpi > 0 ? root.hw-dpi + @tr("ui" => " dpi") : l.efeitos[l.efeito];
                                         color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center;
                                     }
                                 }
@@ -2105,7 +2117,7 @@ export component Painel inherits Window {
                                 background: root.peca-sel == -1 ? Tema.realce : tt.has-hover ? #1b2028 : transparent;
                                 border-width: root.peca-sel == -1 ? Tam.borda : 0px;
                                 border-color: Tema.azul;
-                                Text { x: Esp.p2; text: "Todas as peças"; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+                                Text { x: Esp.p2; text: @tr("ui" => "Todas as peças"); color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
                                 tt := TouchArea { mouse-cursor: pointer; clicked => { root.peca-sel = -1; } }
                             }
                             Rectangle { }
@@ -2115,14 +2127,14 @@ export component Painel inherits Window {
                         if root.peca-sel == -1: VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: Esp.p2;
-                            Text { text: "Todas as peças"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
+                            Text { text: @tr("ui" => "Todas as peças"); color: Tema.texto; font-size: Fonte.normal; font-weight: 700; }
                             Linha {
                                 Paleta { escolheu(h) => { root.rgb-hex-todas = h; root.rgb-todas(h); } }
-                                Campo { width: Tam.t96; text <=> root.rgb-hex-todas; placeholder-text: "RRGGBB"; accepted(t) => { root.rgb-todas(t); } }
+                                Campo { width: Tam.t96; text <=> root.rgb-hex-todas; placeholder-text: @tr("ui" => "RRGGBB"); accepted(t) => { root.rgb-todas(t); } }
                             }
                             Linha {
-                                Botao { texto: "Aplicar em todas"; cor: Tema.botao-ok; clicado => { root.rgb-todas(root.rgb-hex-todas); } }
-                                Botao { texto: "Procurar peças"; clicado => { root.rgb-reconectar(); } }
+                                Botao { texto: @tr("ui" => "Aplicar em todas"); cor: Tema.botao-ok; clicado => { root.rgb-todas(root.rgb-hex-todas); } }
+                                Botao { texto: @tr("ui" => "Procurar peças"); clicado => { root.rgb-reconectar(); } }
                             }
                             Rectangle { }
                         }
@@ -2165,21 +2177,21 @@ export component Painel inherits Window {
                             }
                             if root.rgb-linhas[root.peca-sel].usa-cor[root.pc-ef] && !root.rgb-linhas[root.peca-sel].so-verde: Linha {
                                 Paleta { escolheu(h) => { root.pc-hex = h; root.emitir-peca(); } }
-                                Campo { width: Tam.t96; text: root.pc-hex; placeholder-text: "RRGGBB"; accepted(t) => { root.pc-hex = t; root.emitir-peca(); } }
+                                Campo { width: Tam.t96; text: root.pc-hex; placeholder-text: @tr("ui" => "RRGGBB"); accepted(t) => { root.pc-hex = t; root.emitir-peca(); } }
                             }
                             if root.rgb-linhas[root.peca-sel].tem-brilho: Linha {
-                                Rotulo { text: root.rgb-linhas[root.peca-sel].so-verde ? "intensidade" : "brilho"; width: Tam.t96; }
+                                Rotulo { text: root.rgb-linhas[root.peca-sel].so-verde ? @tr("ui" => "intensidade") : @tr("ui" => "brilho"); width: Tam.t96; }
                                 Slider { width: Tam.t192; minimum: 0; maximum: 100; value: root.pc-brilho; changed(v) => { root.pc-brilho = v; root.emitir-peca(); } }
                                 Rotulo { text: round(root.pc-brilho) + "%"; width: Tam.t32; }
                             }
                             if root.rgb-linhas[root.peca-sel].usa-vel[root.pc-ef]: Linha {
-                                Rotulo { text: "velocidade"; width: Tam.t96; }
+                                Rotulo { text: @tr("ui" => "velocidade"); width: Tam.t96; }
                                 Slider { width: Tam.t192; minimum: 0; maximum: 100; value: root.pc-vel; changed(v) => { root.pc-vel = v; root.emitir-peca(); } }
                                 Rectangle { width: Tam.t32; }
                             }
                             // mouse: DPI e polling
                             if root.rgb-linhas[root.peca-sel].tipo == 3: Linha {
-                                Rotulo { text: "DPI"; width: Tam.t96; }
+                                Rotulo { text: @tr("ui" => "DPI"); width: Tam.t96; }
                                 Seletor {
                                     width: Tam.t96;
                                     enabled: root.hw-mouse-ok;
@@ -2187,19 +2199,19 @@ export component Painel inherits Window {
                                     texto: root.hw-dpi > 0 ? "" + root.hw-dpi : "—";
                                     selected(v) => { root.hw-dpi-escolhido(v.to-float()); }
                                 }
-                                Rotulo { text: "polling"; }
+                                Rotulo { text: @tr("ui" => "polling"); }
                                 Seletor {
                                     width: Tam.t96;
                                     enabled: root.hw-mouse-ok;
-                                    model: ["125 Hz", "500 Hz", "1000 Hz"];
-                                    texto: root.hw-polling > 0 ? root.hw-polling + " Hz" : "—";
+                                    model: [@tr("ui" => "125 Hz"), @tr("ui" => "500 Hz"), @tr("ui" => "1000 Hz")];
+                                    texto: root.hw-polling > 0 ? root.hw-polling + @tr("ui" => " Hz") : "—";
                                     selected(v) => { root.hw-polling-escolhido(self.current-index == 0 ? 125 : self.current-index == 1 ? 500 : 1000); }
                                 }
                             }
                             // teclado: modo jogo e macros
                             if root.rgb-linhas[root.peca-sel].tipo == 2: Linha {
                                 CheckBox {
-                                    text: "Modo jogo (bloqueia a tecla Windows)";
+                                    text: @tr("ui" => "Modo jogo (bloqueia a tecla Windows)");
                                     enabled: root.hw-teclado-ok;
                                     checked: root.hw-modo-jogo;
                                     toggled => { root.hw-modo-jogo-mudou(self.checked); }
@@ -2207,10 +2219,10 @@ export component Painel inherits Window {
                             }
                             if root.rgb-linhas[root.peca-sel].tipo == 2: VerticalLayout {
                                 spacing: Esp.p1;
-                                Rotulo { text: "MACROS · atalho que digita um texto ou aperta teclas"; height: Tam.t16; }
+                                Rotulo { text: @tr("ui" => "MACROS · atalho que digita um texto ou aperta teclas"); height: Tam.t16; }
                                 VerticalLayout {
                                     spacing: Esp.p1;
-                                    if root.macros.length == 0: Rotulo { text: "nenhuma macro ainda"; height: Tam.t16; }
+                                    if root.macros.length == 0: Rotulo { text: @tr("ui" => "nenhuma macro ainda"); height: Tam.t16; }
                                     for m[k] in root.macros: Linha {
                                         Text { text: m.atalho; color: Tema.azul; width: Tam.t96; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; }
                                         Text { text: m.texto; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
@@ -2222,8 +2234,8 @@ export component Painel inherits Window {
                                     }
                                 }
                                 Linha {
-                                    novo-atalho := Campo { width: Tam.t128; placeholder-text: "Ctrl+Alt+1"; }
-                                    novo-texto := Campo { horizontal-stretch: 1; placeholder-text: "texto, {enter}, {ctrl+c}, {espera 200}"; }
+                                    novo-atalho := Campo { width: Tam.t128; placeholder-text: @tr("ui" => "Ctrl+Alt+1"); }
+                                    novo-texto := Campo { horizontal-stretch: 1; placeholder-text: @tr("ui" => "texto, {{enter}}, {{ctrl+c}}, {{espera 200}}"); }
                                     Botao {
                                         texto: "+";
                                         cor: Tema.botao-ok;
@@ -2267,11 +2279,11 @@ export component Painel inherits Window {
                         height: Tam.t32;
                         spacing: Esp.p2;
                         Text {
-                            text: root.detalhe == 0 ? "CPU" : root.detalhe == 1 ? "GPU" : root.detalhe == 2 ? "MEMÓRIA" : root.detalhe == 3 ? "WSL" : root.detalhe == 4 ? "RAM POR APP" : "SWITCH";
+                            text: root.detalhe == 0 ? @tr("ui" => "CPU") : root.detalhe == 1 ? @tr("ui" => "GPU") : root.detalhe == 2 ? @tr("ui" => "MEMÓRIA") : root.detalhe == 3 ? @tr("ui" => "WSL") : root.detalhe == 4 ? @tr("ui" => "RAM POR APP") : @tr("ui" => "SWITCH");
                             color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center;
                         }
                         Text {
-                            text: root.detalhe == 0 ? root.cpu-nome : root.detalhe == 1 ? root.gpu-nome : root.detalhe == 2 ? "Xiby usando " + root.painel-ram : root.detalhe == 3 ? root.wsl-status : root.detalhe == 4 ? "os 8 que mais usam" : "FTP " + root.switch-endereco;
+                            text: root.detalhe == 0 ? root.cpu-nome : root.detalhe == 1 ? root.gpu-nome : root.detalhe == 2 ? @tr("ui" => "Xiby usando ") + root.painel-ram : root.detalhe == 3 ? root.wsl-status : root.detalhe == 4 ? @tr("ui" => "os 8 que mais usam") : @tr("ui" => "FTP ") + root.switch-endereco;
                             color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
                         }
                         if root.detalhe == 3: VerticalLayout {
@@ -2287,20 +2299,20 @@ export component Painel inherits Window {
                     // ---- CPU
                     if root.detalhe == 0: HorizontalLayout {
                         spacing: Esp.p2;
-                        Ladrilho { titulo: "PACOTE"; valor: root.cpu-temp + "°"; cor: root.cor-temp(root.cpu-temp); }
-                        Ladrilho { titulo: "MAIS QUENTE"; valor: root.cpu-core-max + "°"; cor: root.cor-temp(root.cpu-core-max); }
-                        Ladrilho { titulo: "USO"; valor: root.cpu-uso; }
-                        Ladrilho { titulo: "CONSUMO"; valor: root.cpu-watts; }
+                        Ladrilho { titulo: @tr("ui" => "PACOTE"); valor: root.cpu-temp + "°"; cor: root.cor-temp(root.cpu-temp); }
+                        Ladrilho { titulo: @tr("ui" => "MAIS QUENTE"); valor: root.cpu-core-max + "°"; cor: root.cor-temp(root.cpu-core-max); }
+                        Ladrilho { titulo: @tr("ui" => "USO"); valor: root.cpu-uso; }
+                        Ladrilho { titulo: @tr("ui" => "CONSUMO"); valor: root.cpu-watts; }
                     }
                     if root.detalhe == 0: Grafico { a: root.cpu-graf-t; b: root.cpu-graf-u; cor-a: Tema.verde; cor-b: Tema.azul; }
                     if root.detalhe == 0: HorizontalLayout {
                         spacing: Esp.p3;
-                        Legenda { cor: Tema.verde; texto: "temperatura"; }
-                        Legenda { cor: Tema.azul; texto: "uso"; }
+                        Legenda { cor: Tema.verde; texto: @tr("ui" => "temperatura"); }
+                        Legenda { cor: Tema.azul; texto: @tr("ui" => "uso"); }
                         Rectangle { }
                         Rotulo { text: root.cpu-min-max; }
                     }
-                    if root.detalhe == 0: Secao { texto: "NÚCLEOS"; }
+                    if root.detalhe == 0: Secao { texto: @tr("ui" => "NÚCLEOS"); }
                     if root.detalhe == 0: HorizontalLayout {
                         spacing: Esp.p1;
                         for t in root.cpu-nucleos: Rectangle {
@@ -2315,37 +2327,37 @@ export component Painel inherits Window {
                     // ---- GPU
                     if root.detalhe == 1: HorizontalLayout {
                         spacing: Esp.p2;
-                        Ladrilho { titulo: "NÚCLEO"; valor: root.gpu-temp + "°"; cor: root.cor-temp(root.gpu-temp); }
-                        Ladrilho { titulo: "USO"; valor: root.gpu-uso; }
-                        Ladrilho { titulo: "CONSUMO"; valor: root.gpu-watts; }
-                        Ladrilho { titulo: "FAN"; valor: root.gpu-fan; }
+                        Ladrilho { titulo: @tr("ui" => "NÚCLEO"); valor: root.gpu-temp + "°"; cor: root.cor-temp(root.gpu-temp); }
+                        Ladrilho { titulo: @tr("ui" => "USO"); valor: root.gpu-uso; }
+                        Ladrilho { titulo: @tr("ui" => "CONSUMO"); valor: root.gpu-watts; }
+                        Ladrilho { titulo: @tr("ui" => "FAN"); valor: root.gpu-fan; }
                     }
                     if root.detalhe == 1: Grafico { a: root.gpu-graf-t; b: root.gpu-graf-u; cor-a: Tema.verde; cor-b: Tema.amarelo; }
                     if root.detalhe == 1: HorizontalLayout {
                         spacing: Esp.p3;
-                        Legenda { cor: Tema.verde; texto: "temperatura"; }
-                        Legenda { cor: Tema.amarelo; texto: "uso"; }
+                        Legenda { cor: Tema.verde; texto: @tr("ui" => "temperatura"); }
+                        Legenda { cor: Tema.amarelo; texto: @tr("ui" => "uso"); }
                         Rectangle { }
-                        Rotulo { text: "5 min"; }
+                        Rotulo { text: @tr("ui" => "5 min"); }
                     }
-                    if root.detalhe == 1: Secao { texto: "DETALHES"; }
+                    if root.detalhe == 1: Secao { texto: @tr("ui" => "DETALHES"); }
                     if root.detalhe == 1: VerticalLayout {
                         spacing: Esp.p2;
-                        HorizontalLayout { Rotulo { text: "VRAM"; } Rectangle { } Text { text: root.gpu-vram; color: Tema.texto; font-size: Fonte.pequena; } }
+                        HorizontalLayout { Rotulo { text: @tr("ui" => "VRAM"); } Rectangle { } Text { text: root.gpu-vram; color: Tema.texto; font-size: Fonte.pequena; } }
                         Barra { fracao: root.gpu-vram-fracao; cor: Tema.azul; }
-                        HorizontalLayout { Rotulo { text: "Limite de consumo"; } Rectangle { } Text { text: root.gpu-limite; color: Tema.texto; font-size: Fonte.pequena; } }
-                        HorizontalLayout { Rotulo { text: "Clock núcleo / memória"; } Rectangle { } Text { text: root.gpu-clock; color: Tema.texto; font-size: Fonte.pequena; } }
+                        HorizontalLayout { Rotulo { text: @tr("ui" => "Limite de consumo"); } Rectangle { } Text { text: root.gpu-limite; color: Tema.texto; font-size: Fonte.pequena; } }
+                        HorizontalLayout { Rotulo { text: @tr("ui" => "Clock núcleo / memória"); } Rectangle { } Text { text: root.gpu-clock; color: Tema.texto; font-size: Fonte.pequena; } }
                     }
 
                     // ---- Memória
                     if root.detalhe == 2: HorizontalLayout {
                         spacing: Esp.p2;
-                        Ladrilho { titulo: "EM USO"; valor: root.mem-usada + " GB"; cor: root.ram-fracao > 0.85 ? Tema.vermelho : root.ram-fracao > 0.7 ? Tema.amarelo : Tema.texto; sub: root.ram-total; }
-                        Ladrilho { titulo: "LIVRE"; valor: root.mem-livre + " GB"; cor: Tema.verde; }
-                        Ladrilho { titulo: "XIBY SHIELD"; valor: root.painel-ram; }
+                        Ladrilho { titulo: @tr("ui" => "EM USO"); valor: root.mem-usada + @tr("ui" => " GB"); cor: root.ram-fracao > 0.85 ? Tema.vermelho : root.ram-fracao > 0.7 ? Tema.amarelo : Tema.texto; sub: root.ram-total; }
+                        Ladrilho { titulo: @tr("ui" => "LIVRE"); valor: root.mem-livre + @tr("ui" => " GB"); cor: Tema.verde; }
+                        Ladrilho { titulo: @tr("ui" => "XIBY SHIELD"); valor: root.painel-ram; }
                     }
                     if root.detalhe == 2: Grafico { a: root.mem-graf; cor-a: Tema.vermelho; }
-                    if root.detalhe == 2: Secao { texto: "QUEM ESTÁ USANDO"; }
+                    if root.detalhe == 2: Secao { texto: @tr("ui" => "QUEM ESTÁ USANDO"); }
                     if root.detalhe == 2: Rectangle {
                         height: Tam.t16 - Esp.p1;
                         border-radius: Tam.raio;
@@ -2369,21 +2381,21 @@ export component Painel inherits Window {
                     // ---- WSL
                     if root.detalhe == 3: HorizontalLayout {
                         spacing: Esp.p2;
-                        Ladrilho { titulo: "RAM"; valor: root.wsl-ligado ? root.wsl-txt : "—"; sub: root.wsl-limite; }
-                        Ladrilho { titulo: "CPU"; valor: root.wsl-ligado ? root.wsl-cpu : "—"; }
-                        Ladrilho { titulo: "DESLIGA EM"; valor: root.wsl-desliga; }
+                        Ladrilho { titulo: @tr("ui" => "RAM"); valor: root.wsl-ligado ? root.wsl-txt : "—"; sub: root.wsl-limite; }
+                        Ladrilho { titulo: @tr("ui" => "CPU"); valor: root.wsl-ligado ? root.wsl-cpu : "—"; }
+                        Ladrilho { titulo: @tr("ui" => "DESLIGA EM"); valor: root.wsl-desliga; }
                     }
                     if root.detalhe == 3: Grafico { a: root.wsl-graf-ram; b: root.wsl-graf-cpu; cor-a: Tema.azul; cor-b: Tema.amarelo; }
                     if root.detalhe == 3: HorizontalLayout {
                         spacing: Esp.p3;
-                        Legenda { cor: Tema.azul; texto: "RAM"; }
-                        Legenda { cor: Tema.amarelo; texto: "CPU"; }
+                        Legenda { cor: Tema.azul; texto: @tr("ui" => "RAM"); }
+                        Legenda { cor: Tema.amarelo; texto: @tr("ui" => "CPU"); }
                         Rectangle { }
-                        Rotulo { text: "5 min"; }
+                        Rotulo { text: @tr("ui" => "5 min"); }
                     }
-                    if root.detalhe == 3: Secao { texto: "RODANDO AGORA"; }
-                    if root.detalhe == 3 && !root.wsl-ligado: Rotulo { text: "O WSL está desligado."; height: Tam.t16; }
-                    if root.detalhe == 3 && root.wsl-ligado && root.wsl-procs.length == 0: Rotulo { text: "lendo…"; height: Tam.t16; }
+                    if root.detalhe == 3: Secao { texto: @tr("ui" => "RODANDO AGORA"); }
+                    if root.detalhe == 3 && !root.wsl-ligado: Rotulo { text: @tr("ui" => "O WSL está desligado."); height: Tam.t16; }
+                    if root.detalhe == 3 && root.wsl-ligado && root.wsl-procs.length == 0: Rotulo { text: @tr("ui" => "lendo…"); height: Tam.t16; }
                     if root.detalhe == 3 && root.wsl-ligado: VerticalLayout {
                         spacing: Esp.p1;
                         for p in root.wsl-procs: HorizontalLayout {
@@ -2393,16 +2405,16 @@ export component Painel inherits Window {
                         }
                     }
                     if root.detalhe == 3: Linha {
-                        Botao { texto: "Liberar cache"; ativo: root.wsl-ligado; clicado => { root.wsl-liberar(); } }
-                        Rotulo { text: "desligar parado: " + (root.cfg-wsl-idx == 0 ? "nunca" : root.cfg-wsl-idx == 1 ? "5 min" : root.cfg-wsl-idx == 2 ? "15 min" : root.cfg-wsl-idx == 3 ? "30 min" : "60 min"); }
+                        Botao { texto: @tr("ui" => "Liberar cache"); ativo: root.wsl-ligado; clicado => { root.wsl-liberar(); } }
+                        Rotulo { text: @tr("ui" => "desligar parado: ") + (root.cfg-wsl-idx == 0 ? @tr("ui" => "nunca") : root.cfg-wsl-idx == 1 ? @tr("ui" => "5 min") : root.cfg-wsl-idx == 2 ? @tr("ui" => "15 min") : root.cfg-wsl-idx == 3 ? @tr("ui" => "30 min") : @tr("ui" => "60 min")); }
                     }
 
                     // ---- RAM por app
                     if root.detalhe == 4: HorizontalLayout {
                         spacing: Esp.p2;
-                        Ladrilho { titulo: "MAIOR"; valor: root.ram-maior; }
-                        Ladrilho { titulo: "ACIMA DO LIMITE"; valor: root.ram-acima; cor: root.ram-acima > 0 ? Tema.vermelho : Tema.verde; }
-                        Ladrilho { titulo: "SOMA DOS 8"; valor: root.ram-soma; }
+                        Ladrilho { titulo: @tr("ui" => "MAIOR"); valor: root.ram-maior; }
+                        Ladrilho { titulo: @tr("ui" => "ACIMA DO LIMITE"); valor: root.ram-acima; cor: root.ram-acima > 0 ? Tema.vermelho : Tema.verde; }
+                        Ladrilho { titulo: @tr("ui" => "SOMA DOS 8"); valor: root.ram-soma; }
                     }
                     if root.detalhe == 4: VerticalLayout {
                         spacing: Esp.p2;
@@ -2413,11 +2425,11 @@ export component Painel inherits Window {
                                 spacing: Esp.p2;
                                 Text { text: a.nome; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                                 Text {
-                                    text: a.limite > 0 ? a.mb + " / " + a.limite + " MB" : a.mb + " MB";
+                                    text: a.limite > 0 ? a.mb + " / " + a.limite + @tr("ui" => " MB") : a.mb + @tr("ui" => " MB");
                                     color: a.alerta ? Tema.vermelho : Tema.texto; font-size: Fonte.pequena; font-weight: a.alerta ? 700 : 400; vertical-alignment: center;
                                 }
                                 // só os apps que você acompanha (e o WSL) têm botão: fechar o Explorer ou o sistema não faz sentido
-                                if a.limite > 0 || a.chave == "wsl": Botao { texto: a.chave == "wsl" ? "desligar" : "fechar"; clicado => { root.fechar-app(a.chave); } }
+                                if a.limite > 0 || a.chave == "wsl": Botao { texto: a.chave == "wsl" ? @tr("ui" => "desligar") : @tr("ui" => "fechar"); clicado => { root.fechar-app(a.chave); } }
                             }
                             Barra {
                                 fracao: a.limite > 0 ? a.mb / a.limite : (root.apps-top.length > 0 ? a.mb / max(1, root.apps-top[0].mb) : 0);
@@ -2429,17 +2441,17 @@ export component Painel inherits Window {
                     // ---- Switch
                     if root.detalhe == 5: HorizontalLayout {
                         spacing: Esp.p2;
-                        Ladrilho { titulo: "STATUS"; valor: root.switch-online ? "online" : "offline"; cor: root.switch-online ? Tema.verde : Tema.vermelho; }
-                        Ladrilho { titulo: "RESPOSTA"; valor: root.switch-ms; }
-                        Ladrilho { titulo: "ENVIOS HOJE"; valor: root.switch-envios-hoje; }
+                        Ladrilho { titulo: @tr("ui" => "STATUS"); valor: root.switch-online ? @tr("ui" => "online") : @tr("ui" => "offline"); cor: root.switch-online ? Tema.verde : Tema.vermelho; }
+                        Ladrilho { titulo: @tr("ui" => "RESPOSTA"); valor: root.switch-ms; }
+                        Ladrilho { titulo: @tr("ui" => "ENVIOS HOJE"); valor: root.switch-envios-hoje; }
                     }
                     if root.detalhe == 5: Linha {
-                        Botao { texto: "Enviar arquivo…"; cor: Tema.botao-ok; ativo: root.switch-online; clicado => { root.switch-enviar-arquivo(); } }
-                        Rotulo { text: ".nro vai pra /switch/, o resto pra raiz do SD"; }
+                        Botao { texto: @tr("ui" => "Enviar arquivo…"); cor: Tema.botao-ok; ativo: root.switch-online; clicado => { root.switch-enviar-arquivo(); } }
+                        Rotulo { text: @tr("ui" => ".nro vai pra /switch/, o resto pra raiz do SD"); }
                     }
                     if root.detalhe == 5: Rotulo { text: root.switch-status; height: Tam.t16; overflow: elide; }
-                    if root.detalhe == 5: Secao { texto: "ÚLTIMOS ENVIOS"; }
-                    if root.detalhe == 5 && root.switch-historico.length == 0: Rotulo { text: "Nenhum envio ainda."; height: Tam.t16; }
+                    if root.detalhe == 5: Secao { texto: @tr("ui" => "ÚLTIMOS ENVIOS"); }
+                    if root.detalhe == 5 && root.switch-historico.length == 0: Rotulo { text: @tr("ui" => "Nenhum envio ainda."); height: Tam.t16; }
                     if root.detalhe == 5: VerticalLayout {
                         spacing: Esp.p1;
                         for e in root.switch-historico: HorizontalLayout {

@@ -1,5 +1,7 @@
 # Xiby Shield
 
+**Português** · [English](README.en.md)
+
 Painel pessoal para Windows, feito em **Rust + Slint**. Ele junta num lugar só o que antes ficava espalhado em vários programas abertos:
 
 - sensores do PC;
@@ -63,6 +65,7 @@ A barra lateral é uma lista compacta, com uma linha por item. Um clique na linh
 A engrenagem no topo abre as configurações:
 
 - **componentes**: desligue o que você não usa (por exemplo, o Switch para quem não tem um, ou a GPU para quem não usa NVIDIA). O componente desligado some da tela e, depois de reiniciar o app (há um botão para isso), não roda mais nada por trás;
+- idioma: português ou inglês (o padrão segue o idioma do Windows);
 - saída de som;
 - conta do Spotify;
 - Client ID próprio do Spotify (opcional);
@@ -273,7 +276,9 @@ src/
   sem_admin.rs      tarefas agendadas para rodar sem elevação
   bandeja.rs        ícone na bandeja
   config.rs         config.json
+  idioma.rs         português/inglês dos textos montados no Rust
 ui/painel.slint     toda a interface
+lang/en/            tradução da interface para o inglês (.po, embutido no .exe)
 modulos/            módulos assinados do PawnIO (embutidos no .exe)
 recursos/           ícones
 docs/prints/        imagens deste README
@@ -305,7 +310,7 @@ Commits, issues e pull requests são bem-vindos! O projeto nasceu para o meu PC,
 - **CPUs AMD**: temperatura e consumo (o PawnIO já tem módulos para AMD);
 - **GPUs AMD e Intel**: temperatura, uso e consumo, hoje só NVIDIA;
 - **outros periféricos e RGB**: outros modelos Razer, Logitech, Corsair, SteelSeries, memórias e placas de outras marcas;
-- traduções e melhorias na interface.
+- traduções para outros idiomas (basta um `lang/<idioma>/LC_MESSAGES/xiby-shield.po`) e melhorias na interface.
 
 Todo pull request é analisado e, se fizer sentido, incorporado. Para peças novas, ajuda muito informar o modelo exato e testar no próprio hardware, porque não tenho como testar peças que não possuo.
 

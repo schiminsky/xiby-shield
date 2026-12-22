@@ -1,5 +1,9 @@
 fn main() {
-    slint_build::compile("ui/painel.slint").expect("falha ao compilar a UI");
+    // as traduções (lang/<idioma>/LC_MESSAGES/xiby-shield.po) vão embutidas no .exe
+    let dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let cfg = slint_build::CompilerConfiguration::new().with_bundled_translations(dir.join("lang"));
+    slint_build::compile_with_config("ui/painel.slint", cfg).expect("falha ao compilar a UI");
+    println!("cargo:rerun-if-changed=lang");
 
     // O PawnIO só abre com privilégio de administrador: pede elevação ao abrir o .exe.
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {

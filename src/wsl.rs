@@ -185,7 +185,7 @@ pub fn iniciar(desligar_min: u64, rx: std::sync::mpsc::Receiver<Comando>, ao_mud
                     if let Some(t) = parada_desde {
                         if t.elapsed() >= Duration::from_secs(desligar_min * 60) {
                             desligar();
-                            aviso = Some((format!("desligado após {} parado", tempo(desligar_min)), Instant::now()));
+                            aviso = Some((tx!("desligado após {} parado", "shut down after {} idle", tempo(desligar_min)), Instant::now()));
                             parada_desde = None;
                             ultima_cpu = None;
                             continue;
@@ -196,16 +196,16 @@ pub fn iniciar(desligar_min: u64, rx: std::sync::mpsc::Receiver<Comando>, ao_mud
                 est.texto = if let Some((t, _)) = aviso.as_ref().filter(|(_, q)| q.elapsed() < Duration::from_secs(60)) {
                     t.clone()
                 } else if !est.ligado {
-                    "desligado".into()
+                    tx!("desligado", "off").into()
                 } else if a.terminais > 0 {
-                    "terminal aberto".into()
+                    tx!("terminal aberto", "terminal open").into()
                 } else if cpu_pct.is_some_and(|c| c >= CPU_PARADA) {
                     "trabalhando".into()
                 } else if desligar_min == 0 {
                     "parado".into()
                 } else {
                     let passou = parada_desde.map(|t| t.elapsed().as_secs() / 60).unwrap_or(0);
-                    format!("desliga em {}", tempo(desligar_min.saturating_sub(passou).max(1)))
+                    tx!("desliga em {}", "shuts down in {}", tempo(desligar_min.saturating_sub(passou).max(1)))
                 };
                 est.cpu = cpu_pct.unwrap_or(0.0) as f32;
                 if desligar_min > 0 {
@@ -231,13 +231,13 @@ pub fn iniciar(desligar_min: u64, rx: std::sync::mpsc::Receiver<Comando>, ao_mud
                     if let Comando::Ligar = c {
                         // sobe a VM com um comando que termina na hora; ela fica ligada até ficar parada
                         let ok = wsl(&["-e", "true"]);
-                        aviso = Some((if ok { "ligado" } else { "não consegui ligar" }.into(), Instant::now()));
+                        aviso = Some((if ok { tx!("ligado", "on") } else { tx!("não consegui ligar", "couldn't start it") }.into(), Instant::now()));
                         parada_desde = None;
                         ultima_cpu = None;
                         continue;
                     }
                     if amostrar().vm.is_none() {
-                        aviso = Some(("já está desligado".into(), Instant::now()));
+                        aviso = Some((tx!("já está desligado", "it's already off").into(), Instant::now()));
                         continue;
                     }
                     let ok = match c {
@@ -246,11 +246,11 @@ pub fn iniciar(desligar_min: u64, rx: std::sync::mpsc::Receiver<Comando>, ao_mud
                         Comando::Tempo(_) | Comando::Ligar => true,
                     };
                     let t = match (c, ok) {
-                        (Comando::Tempo(_), _) | (Comando::Ligar, _) => "",
-                        (Comando::Liberar, true) => "cache liberado",
-                        (Comando::Liberar, false) => "não consegui liberar",
-                        (Comando::Desligar, true) => "desligado",
-                        (Comando::Desligar, false) => "não consegui desligar",
+                        (Comando::Tempo(_), _) | (Comando::Ligar, _) => String::new(),
+                        (Comando::Liberar, true) => tx!("cache liberado", "cache freed"),
+                        (Comando::Liberar, false) => tx!("não consegui liberar", "couldn't free it"),
+                        (Comando::Desligar, true) => tx!("desligado", "off"),
+                        (Comando::Desligar, false) => tx!("não consegui desligar", "couldn't shut it down"),
                     };
                     aviso = Some((t.into(), Instant::now()));
                     parada_desde = None;

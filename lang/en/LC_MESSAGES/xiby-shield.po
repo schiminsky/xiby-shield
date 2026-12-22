@@ -1,0 +1,553 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "ui"
+msgid "Padrão do Windows"
+msgstr "Windows default"
+
+msgctxt "ui"
+msgid "Mouse"
+msgstr "Mouse"
+
+msgctxt "ui"
+msgid "Teclado"
+msgstr "Keyboard"
+
+msgctxt "ui"
+msgid "Configurações"
+msgstr "Settings"
+
+msgctxt "ui"
+msgid "idioma"
+msgstr "language"
+
+msgctxt "ui"
+msgid "Automático"
+msgstr "Automatic"
+
+msgctxt "ui"
+msgid "COMPONENTES"
+msgstr "COMPONENTS"
+
+msgctxt "ui"
+msgid "Desmarque o que você não usa: some da tela e para de rodar."
+msgstr "Uncheck what you don't use: it disappears and stops running."
+
+msgctxt "ui"
+msgid "CPU"
+msgstr "CPU"
+
+msgctxt "ui"
+msgid "GPU"
+msgstr "GPU"
+
+msgctxt "ui"
+msgid "Memória"
+msgstr "Memory"
+
+msgctxt "ui"
+msgid "WSL"
+msgstr "WSL"
+
+msgctxt "ui"
+msgid "RAM por app"
+msgstr "RAM per app"
+
+msgctxt "ui"
+msgid "Switch (FTP)"
+msgstr "Switch (FTP)"
+
+msgctxt "ui"
+msgid "Periféricos e RGB"
+msgstr "Peripherals and RGB"
+
+msgctxt "ui"
+msgid "Spotify"
+msgstr "Spotify"
+
+msgctxt "ui"
+msgid "Jogos (Steam)"
+msgstr "Games (Steam)"
+
+msgctxt "ui"
+msgid "Post-its"
+msgstr "Sticky notes"
+
+msgctxt "ui"
+msgid "Projetos (git)"
+msgstr "Projects (git)"
+
+msgctxt "ui"
+msgid "Reinicie para parar ou ligar de vez."
+msgstr "Restart to fully stop or start it."
+
+msgctxt "ui"
+msgid "Reiniciar agora"
+msgstr "Restart now"
+
+msgctxt "ui"
+msgid "SPOTIFY"
+msgstr "SPOTIFY"
+
+msgctxt "ui"
+msgid "saída de som"
+msgstr "audio output"
+
+msgctxt "ui"
+msgid "\"Padrão do Windows\" acompanha a troca de saída (headset, monitor...)."
+msgstr "\"Windows default\" follows output changes (headset, monitor...)."
+
+msgctxt "ui"
+msgid "APP PRÓPRIO (opcional): busca, álbuns e fila sem o limite do Spotify"
+msgstr "YOUR OWN APP (optional): search, albums and queue without Spotify's rate limit"
+
+msgctxt "ui"
+msgid "Client ID do seu app"
+msgstr "Your app's Client ID"
+
+msgctxt "ui"
+msgid "Reconectar"
+msgstr "Reconnect"
+
+msgctxt "ui"
+msgid "Conectar"
+msgstr "Connect"
+
+msgctxt "ui"
+msgid "Como criar: no painel do Spotify, \"Create app\", marque Web API e coloque a Redirect URI http://127.0.0.1:8898/login. Copie o Client ID pra cá."
+msgstr "How to create it: in the Spotify dashboard, \"Create app\", check Web API and set the Redirect URI to http://127.0.0.1:8898/login. Copy the Client ID here."
+
+msgctxt "ui"
+msgid "Abrir painel do Spotify"
+msgstr "Open Spotify dashboard"
+
+msgctxt "ui"
+msgid "Sair da conta do Spotify"
+msgstr "Log out of Spotify"
+
+msgctxt "ui"
+msgid "desligar parado"
+msgstr "shut down when idle"
+
+msgctxt "ui"
+msgid "nunca"
+msgstr "never"
+
+msgctxt "ui"
+msgid "após 5 min"
+msgstr "after 5 min"
+
+msgctxt "ui"
+msgid "após 15 min"
+msgstr "after 15 min"
+
+msgctxt "ui"
+msgid "após 30 min"
+msgstr "after 30 min"
+
+msgctxt "ui"
+msgid "após 60 min"
+msgstr "after 60 min"
+
+msgctxt "ui"
+msgid "JANELA"
+msgstr "WINDOW"
+
+msgctxt "ui"
+msgid "Abrir com o Windows (na bandeja)"
+msgstr "Start with Windows (in the tray)"
+
+msgctxt "ui"
+msgid "Tela cheia (F11)"
+msgstr "Full screen (F11)"
+
+msgctxt "ui"
+msgid "Restaurar layout"
+msgstr "Reset layout"
+
+msgctxt "ui"
+msgid "Abrir pasta de dados"
+msgstr "Open data folder"
+
+msgctxt "ui"
+msgid "Xiby Shield"
+msgstr "Xiby Shield"
+
+msgctxt "ui"
+msgid "RAM POR APP"
+msgstr "RAM PER APP"
+
+msgctxt "ui"
+msgid " MB"
+msgstr " MB"
+
+msgctxt "ui"
+msgid "MEM"
+msgstr "MEM"
+
+msgctxt "ui"
+msgid "SWITCH"
+msgstr "SWITCH"
+
+msgctxt "ui"
+msgid "PERIF."
+msgstr "PERIPH."
+
+msgctxt "ui"
+msgid "GB"
+msgstr "GB"
+
+msgctxt "ui"
+msgid "desligado"
+msgstr "off"
+
+msgctxt "ui"
+msgid "FTP"
+msgstr "FTP"
+
+msgctxt "ui"
+msgid "online"
+msgstr "online"
+
+msgctxt "ui"
+msgid "offline"
+msgstr "offline"
+
+msgctxt "ui"
+msgid "O Xiby vira um aparelho do Spotify (aparece no app do celular também). Precisa da conta Premium."
+msgstr "Xiby becomes a Spotify device (it also shows up in the phone app). Requires a Premium account."
+
+msgctxt "ui"
+msgid "Entrar no Spotify"
+msgstr "Log in to Spotify"
+
+msgctxt "ui"
+msgid "Nada tocando aqui"
+msgstr "Nothing playing here"
+
+msgctxt "ui"
+msgid "  Saída de som do Windows"
+msgstr "  Windows audio output"
+
+msgctxt "ui"
+msgid "Fila"
+msgstr "Queue"
+
+msgctxt "ui"
+msgid "Playlists"
+msgstr "Playlists"
+
+msgctxt "ui"
+msgid "Álbuns"
+msgstr "Albums"
+
+msgctxt "ui"
+msgid "Buscar"
+msgstr "Search"
+
+msgctxt "ui"
+msgid "Buscar música e apertar Enter"
+msgstr "Search for a song and press Enter"
+
+msgctxt "ui"
+msgid "JOGOS"
+msgstr "GAMES"
+
+msgctxt "ui"
+msgid "Nenhum jogo instalado na Steam."
+msgstr "No games installed on Steam."
+
+msgctxt "ui"
+msgid "Abrir Steam"
+msgstr "Open Steam"
+
+msgctxt "ui"
+msgid "Fechar Steam"
+msgstr "Close Steam"
+
+msgctxt "ui"
+msgid "Fechar a Steam quando sair do jogo"
+msgstr "Close Steam when the game exits"
+
+msgctxt "ui"
+msgid "Clique duas vezes pra criar um lembrete"
+msgstr "Double-click to create a note"
+
+msgctxt "ui"
+msgid "PROJETOS · GIT"
+msgstr "PROJECTS · GIT"
+
+msgctxt "ui"
+msgid "Atualizar"
+msgstr "Refresh"
+
+msgctxt "ui"
+msgid "Abrir com VS Code"
+msgstr "Open with VS Code"
+
+msgctxt "ui"
+msgid "Abrir pasta"
+msgstr "Open folder"
+
+msgctxt "ui"
+msgid "PERIFÉRICOS"
+msgstr "PERIPHERALS"
+
+msgctxt "ui"
+msgid " dpi"
+msgstr " dpi"
+
+msgctxt "ui"
+msgid "Todas as peças"
+msgstr "All devices"
+
+msgctxt "ui"
+msgid "RRGGBB"
+msgstr "RRGGBB"
+
+msgctxt "ui"
+msgid "Aplicar em todas"
+msgstr "Apply to all"
+
+msgctxt "ui"
+msgid "Procurar peças"
+msgstr "Scan devices"
+
+msgctxt "ui"
+msgid "intensidade"
+msgstr "intensity"
+
+msgctxt "ui"
+msgid "brilho"
+msgstr "brightness"
+
+msgctxt "ui"
+msgid "velocidade"
+msgstr "speed"
+
+msgctxt "ui"
+msgid "DPI"
+msgstr "DPI"
+
+msgctxt "ui"
+msgid "polling"
+msgstr "polling"
+
+msgctxt "ui"
+msgid "125 Hz"
+msgstr "125 Hz"
+
+msgctxt "ui"
+msgid "500 Hz"
+msgstr "500 Hz"
+
+msgctxt "ui"
+msgid "1000 Hz"
+msgstr "1000 Hz"
+
+msgctxt "ui"
+msgid " Hz"
+msgstr " Hz"
+
+msgctxt "ui"
+msgid "Modo jogo (bloqueia a tecla Windows)"
+msgstr "Game mode (blocks the Windows key)"
+
+msgctxt "ui"
+msgid "MACROS · atalho que digita um texto ou aperta teclas"
+msgstr "MACROS · a shortcut that types text or presses keys"
+
+msgctxt "ui"
+msgid "nenhuma macro ainda"
+msgstr "no macros yet"
+
+msgctxt "ui"
+msgid "Ctrl+Alt+1"
+msgstr "Ctrl+Alt+1"
+
+msgctxt "ui"
+msgid "texto, {{enter}}, {{ctrl+c}}, {{espera 200}}"
+msgstr "text, {{enter}}, {{ctrl+c}}, {{espera 200}}"
+
+msgctxt "ui"
+msgid "MEMÓRIA"
+msgstr "MEMORY"
+
+msgctxt "ui"
+msgid "Xiby usando "
+msgstr "Xiby using "
+
+msgctxt "ui"
+msgid "os 8 que mais usam"
+msgstr "top 8 by usage"
+
+msgctxt "ui"
+msgid "FTP "
+msgstr "FTP "
+
+msgctxt "ui"
+msgid "PACOTE"
+msgstr "PACKAGE"
+
+msgctxt "ui"
+msgid "MAIS QUENTE"
+msgstr "HOTTEST"
+
+msgctxt "ui"
+msgid "USO"
+msgstr "USAGE"
+
+msgctxt "ui"
+msgid "CONSUMO"
+msgstr "POWER"
+
+msgctxt "ui"
+msgid "temperatura"
+msgstr "temperature"
+
+msgctxt "ui"
+msgid "uso"
+msgstr "usage"
+
+msgctxt "ui"
+msgid "NÚCLEOS"
+msgstr "CORES"
+
+msgctxt "ui"
+msgid "NÚCLEO"
+msgstr "CORE"
+
+msgctxt "ui"
+msgid "FAN"
+msgstr "FAN"
+
+msgctxt "ui"
+msgid "5 min"
+msgstr "5 min"
+
+msgctxt "ui"
+msgid "DETALHES"
+msgstr "DETAILS"
+
+msgctxt "ui"
+msgid "VRAM"
+msgstr "VRAM"
+
+msgctxt "ui"
+msgid "Limite de consumo"
+msgstr "Power limit"
+
+msgctxt "ui"
+msgid "Clock núcleo / memória"
+msgstr "Core / memory clock"
+
+msgctxt "ui"
+msgid "EM USO"
+msgstr "IN USE"
+
+msgctxt "ui"
+msgid " GB"
+msgstr " GB"
+
+msgctxt "ui"
+msgid "LIVRE"
+msgstr "FREE"
+
+msgctxt "ui"
+msgid "XIBY SHIELD"
+msgstr "XIBY SHIELD"
+
+msgctxt "ui"
+msgid "QUEM ESTÁ USANDO"
+msgstr "WHO IS USING IT"
+
+msgctxt "ui"
+msgid "RAM"
+msgstr "RAM"
+
+msgctxt "ui"
+msgid "DESLIGA EM"
+msgstr "SHUTS DOWN IN"
+
+msgctxt "ui"
+msgid "RODANDO AGORA"
+msgstr "RUNNING NOW"
+
+msgctxt "ui"
+msgid "O WSL está desligado."
+msgstr "WSL is off."
+
+msgctxt "ui"
+msgid "lendo…"
+msgstr "reading…"
+
+msgctxt "ui"
+msgid "Liberar cache"
+msgstr "Free cache"
+
+msgctxt "ui"
+msgid "desligar parado: "
+msgstr "shut down when idle: "
+
+msgctxt "ui"
+msgid "15 min"
+msgstr "15 min"
+
+msgctxt "ui"
+msgid "30 min"
+msgstr "30 min"
+
+msgctxt "ui"
+msgid "60 min"
+msgstr "60 min"
+
+msgctxt "ui"
+msgid "MAIOR"
+msgstr "LARGEST"
+
+msgctxt "ui"
+msgid "ACIMA DO LIMITE"
+msgstr "OVER THE LIMIT"
+
+msgctxt "ui"
+msgid "SOMA DOS 8"
+msgstr "TOP 8 TOTAL"
+
+msgctxt "ui"
+msgid "desligar"
+msgstr "shut down"
+
+msgctxt "ui"
+msgid "fechar"
+msgstr "close"
+
+msgctxt "ui"
+msgid "STATUS"
+msgstr "STATUS"
+
+msgctxt "ui"
+msgid "RESPOSTA"
+msgstr "RESPONSE"
+
+msgctxt "ui"
+msgid "ENVIOS HOJE"
+msgstr "SENT TODAY"
+
+msgctxt "ui"
+msgid "Enviar arquivo…"
+msgstr "Send file…"
+
+msgctxt "ui"
+msgid ".nro vai pra /switch/, o resto pra raiz do SD"
+msgstr ".nro goes to /switch/, everything else to the SD root"
+
+msgctxt "ui"
+msgid "ÚLTIMOS ENVIOS"
+msgstr "RECENT TRANSFERS"
+
+msgctxt "ui"
+msgid "Nenhum envio ainda."
+msgstr "Nothing sent yet."

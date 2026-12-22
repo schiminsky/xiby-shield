@@ -29,10 +29,10 @@ pub enum Acao {
 
 /// Cria o ícone. `agir` é chamado no laço de eventos do Slint.
 pub fn criar(agir: impl Fn(Acao) + Send + Sync + Clone + 'static) {
-    let abrir = MenuItem::new("Abrir Xiby Shield", true, None);
-    let print = MenuItem::new("Tirar print", true, None);
-    let restaurar = MenuItem::new("Restaurar layout", true, None);
-    let sair = MenuItem::new("Sair", true, None);
+    let abrir = MenuItem::new(tx!("Abrir Xiby Shield", "Open Xiby Shield"), true, None);
+    let print = MenuItem::new(tx!("Tirar print", "Take screenshot"), true, None);
+    let restaurar = MenuItem::new(tx!("Restaurar layout", "Reset layout"), true, None);
+    let sair = MenuItem::new(tx!("Sair", "Quit"), true, None);
     let menu = Menu::new();
     let _ = menu.append_items(&[&abrir, &print, &restaurar, &PredefinedMenuItem::separator(), &sair]);
     let (id_abrir, id_print, id_restaurar, id_sair) =

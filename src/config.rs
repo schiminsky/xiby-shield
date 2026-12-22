@@ -35,11 +35,12 @@ pub struct Nomes {
 impl Default for Nomes {
     fn default() -> Self {
         Nomes {
-            ram1: "Memória 1".into(),
-            ram2: "Memória 2".into(),
-            gpu: "Placa de vídeo".into(),
-            teclado: "Teclado".into(),
-            mouse: "Mouse".into(),
+            // vazio = nome genérico no idioma da interface
+            ram1: String::new(),
+            ram2: String::new(),
+            gpu: String::new(),
+            teclado: String::new(),
+            mouse: String::new(),
         }
     }
 }
@@ -126,6 +127,8 @@ pub struct Config {
     pub apps: Vec<GrupoApp>,
     pub envios: Vec<EnvioRapido>,
     pub componentes: Componentes,
+    /// "" = o idioma do Windows, "pt" ou "en"
+    pub idioma: String,
 }
 
 impl Default for Config {
@@ -149,6 +152,7 @@ impl Default for Config {
             apps: vec![],
             envios: vec![],
             componentes: Componentes::default(),
+            idioma: String::new(),
         }
     }
 }

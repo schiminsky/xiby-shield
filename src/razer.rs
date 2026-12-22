@@ -55,7 +55,7 @@ impl Razer {
                 Err(e) => erros.push(e.to_string()),
             }
         }
-        Err(if erros.is_empty() { "dispositivo não encontrado".into() } else { erros.join("; ") })
+        Err(if erros.is_empty() { tx!("dispositivo não encontrado", "device not found").into() } else { erros.join("; ") })
     }
 
     fn comando(&self, classe: u8, id: u8, tamanho: u8, args: &[u8]) -> Result<[u8; 80], String> {
@@ -86,11 +86,11 @@ impl Razer {
                     return Ok(out);
                 }
                 0x01 | 0x00 => continue, // ocupado / ainda sem resposta
-                0x05 => return Err("comando não suportado".into()),
+                0x05 => return Err(tx!("comando não suportado", "command not supported").into()),
                 s => return Err(format!("status 0x{s:02X}")),
             }
         }
-        Err("sem resposta".into())
+        Err(tx!("sem resposta", "no response").into())
     }
 
     pub fn ler_dpi(&self) -> Result<(u16, u16), String> {

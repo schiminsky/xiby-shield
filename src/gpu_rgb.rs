@@ -43,25 +43,25 @@ impl I2cNvidia {
             let caminho: Vec<u16> = "nvapi64.dll".encode_utf16().chain([0]).collect();
             let dll = LoadLibraryW(caminho.as_ptr());
             if dll.is_null() {
-                return Err("nvapi64.dll não encontrada (driver NVIDIA)".into());
+                return Err(tx!("nvapi64.dll não encontrada (driver NVIDIA)", "nvapi64.dll not found (NVIDIA driver)").into());
             }
-            let q = GetProcAddress(dll, b"nvapi_QueryInterface\0".as_ptr()).ok_or("nvapi_QueryInterface ausente")?;
+            let q = GetProcAddress(dll, b"nvapi_QueryInterface\0".as_ptr()).ok_or(tx!("nvapi_QueryInterface ausente", "nvapi_QueryInterface missing"))?;
             let q: FnQuery = std::mem::transmute(q);
             let pega = |id: u32| {
                 let p = q(id);
-                if p.is_null() { Err(format!("NvAPI sem a função 0x{id:08X}")) } else { Ok(p) }
+                if p.is_null() { Err(tx!("NvAPI sem a função 0x{id:08X}", "NvAPI is missing function 0x{id:08X}")) } else { Ok(p) }
             };
             let init: FnInit = std::mem::transmute(pega(0x0150E828)?);
             let enumerar: FnEnum = std::mem::transmute(pega(0xE5AC921F)?);
             let escrever: FnI2c = std::mem::transmute(pega(0x283AC65A)?);
             let ler: FnI2c = std::mem::transmute(pega(0x4D7B0709)?);
             if init() != 0 {
-                return Err("NvAPI_Initialize falhou".into());
+                return Err(tx!("NvAPI_Initialize falhou", "NvAPI_Initialize failed").into());
             }
             let mut gpus: [Handle; 64] = [std::ptr::null_mut(); 64];
             let mut n = 0u32;
             if enumerar(&mut gpus, &mut n) != 0 || n == 0 {
-                return Err("nenhuma GPU NVIDIA".into());
+                return Err(tx!("nenhuma GPU NVIDIA", "no NVIDIA GPU").into());
             }
             Ok(I2cNvidia { gpu: gpus[0], escrever, ler })
         }
@@ -125,7 +125,7 @@ pub struct GpuEne {
 impl GpuEne {
     pub fn abrir() -> Result<Self, String> {
         let bus = I2cNvidia::abrir()?;
-        let chip = Ene::abrir(&bus, ENDERECO_ENE).ok_or("o chip de LED não respondeu em 0x67")?;
+        let chip = Ene::abrir(&bus, ENDERECO_ENE).ok_or(tx!("o chip de LED não respondeu em 0x67", "the LED chip didn't answer at 0x67"))?;
         Ok(GpuEne { bus, chip })
     }
 
