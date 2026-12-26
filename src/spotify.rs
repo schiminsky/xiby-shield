@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const REDIRECT: &str = "http://127.0.0.1:8898/login";
 const ESCOPOS: &str = "streaming user-read-playback-state user-modify-playback-state user-read-currently-playing \
@@ -60,6 +61,7 @@ fn salvar(s: &Salvo) {
     }
 }
 
+#[derive(Clone)]
 pub enum Comando {
     Entrar,
     Sair,
@@ -140,7 +142,22 @@ fn baixar_capinha(http: &reqwest::blocking::Client, url: &str) -> Option<slint::
 
 struct Token {
     acesso: String,
-    expira: Instant,
+    // relógio de parede: o Instant do Windows pode não andar enquanto o PC está suspenso
+    expira: SystemTime,
+}
+
+/// Log do Spotify em %APPDATA%\Xiby Shield\spotify.log (até ~512 KB; o anterior vira .old).
+pub fn log(msg: &str) {
+    use std::io::Write;
+    let arq = crate::config::pasta_dados().join("spotify.log");
+    if std::fs::metadata(&arq).map(|m| m.len() > 512 * 1024).unwrap_or(false) {
+        let _ = std::fs::rename(&arq, arq.with_extension("log.old"));
+    }
+    let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { std::mem::zeroed() };
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(arq) {
+        let _ = writeln!(f, "{:04}-{:02}-{:02} {:02}:{:02}:{:02} {msg}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    }
 }
 
 fn enc(s: &str) -> String {
@@ -156,7 +173,7 @@ fn pedir_token(http: &reqwest::blocking::Client, form: &[(&str, &str)]) -> Resul
     }
     let acesso = v["access_token"].as_str().ok_or("sem access_token")?.to_string();
     let exp = v["expires_in"].as_u64().unwrap_or(3600);
-    Ok((Token { acesso, expira: Instant::now() + Duration::from_secs(exp) }, v["refresh_token"].as_str().map(String::from)))
+    Ok((Token { acesso, expira: SystemTime::now() + Duration::from_secs(exp) }, v["refresh_token"].as_str().map(String::from)))
 }
 
 /// Abre a página de login do Spotify no navegador e espera a volta em 127.0.0.1:8898.
@@ -245,7 +262,7 @@ struct Api {
 impl Api {
     fn acesso(&mut self, salvo: &mut Salvo) -> Result<String, String> {
         if let Some(t) = &self.token {
-            if t.expira > Instant::now() + Duration::from_secs(60) {
+            if t.expira > SystemTime::now() + Duration::from_secs(60) {
                 return Ok(t.acesso.clone());
             }
         }
@@ -626,7 +643,7 @@ async fn buscar(session: &Session, q: &str) -> Result<Vec<Item>, String> {
 type Sessao = Arc<Mutex<Option<(tokio::runtime::Handle, Session)>>>;
 
 /// Sobe o aparelho Spotify Connect numa thread própria e o reconecta se a sessão cair.
-fn iniciar_aparelho(device_id: String, volume: u8, acesso: Arc<Mutex<String>>, controle: Controle, sessao: Sessao, tx: mpsc::Sender<Interno>) {
+fn iniciar_aparelho(device_id: String, volume: u8, acesso: Arc<Mutex<String>>, controle: Controle, sessao: Sessao, reconectar: Arc<AtomicBool>, tx: mpsc::Sender<Interno>) {
     std::thread::Builder::new()
         .name("spotify-som".into())
         .spawn(move || {
@@ -639,6 +656,7 @@ fn iniciar_aparelho(device_id: String, volume: u8, acesso: Arc<Mutex<String>>, c
             };
             let mut tentativa = 0u32;
             loop {
+                log(&format!("aparelho: conectando (tentativa {tentativa})"));
                 let tx2 = tx.clone();
                 let r: Result<(), String> = rt.block_on(async {
                     let mut cfg = SessionConfig::default();
@@ -665,10 +683,15 @@ fn iniciar_aparelho(device_id: String, volume: u8, acesso: Arc<Mutex<String>>, c
                         initial_volume: (volume as u32 * u16::MAX as u32 / 100) as u16,
                         ..Default::default()
                     };
-                    let (spirc, tarefa) = Spirc::new(conf, session.clone(), cred, player, mixer).await.map_err(|e| e.to_string())?;
+                    // rede ainda voltando (logo depois da suspensão) pode deixar a conexão pendurada: desiste em 30 s
+                    let (spirc, tarefa) = tokio::time::timeout(Duration::from_secs(30), Spirc::new(conf, session.clone(), cred, player, mixer))
+                        .await
+                        .map_err(|_| "a conexão demorou mais de 30 s".to_string())?
+                        .map_err(|e| e.to_string())?;
                     if let Ok(mut c) = controle.lock() {
                         *c = Some(Arc::new(spirc));
                     }
+                    log(&format!("aparelho: conectado como {}", session.username()));
                     let _ = tx2.send(Interno::Usuario(session.username()));
                     if let Ok(mut x) = sessao.lock() {
                         *x = Some((tokio::runtime::Handle::current(), session.clone()));
@@ -724,10 +747,29 @@ fn iniciar_aparelho(device_id: String, volume: u8, acesso: Arc<Mutex<String>>, c
                         }
                     };
 
+                    // vigia: a conexão pode cair em silêncio (PC suspenso, internet oscilando) sem a
+                    // tarefa do Spirc terminar; aí os comandos somem. Sessão inválida ou pedido da
+                    // thread de controle (play sem resposta) derruba tudo e o laço reconecta.
+                    let (s3, rc) = (session.clone(), reconectar.clone());
+                    let vigia = async move {
+                        loop {
+                            tokio::time::sleep(Duration::from_secs(5)).await;
+                            if s3.is_invalid() {
+                                log("vigia: sessão inválida, reconectando");
+                                break;
+                            }
+                            if rc.swap(false, Ordering::SeqCst) {
+                                log("vigia: reconexão pedida");
+                                break;
+                            }
+                        }
+                    };
+
                     tokio::select! {
-                        _ = tarefa => {}
-                        _ = ouvir => {}
+                        _ = tarefa => log("aparelho: a tarefa do Spirc terminou"),
+                        _ = ouvir => log("aparelho: o canal de eventos do player fechou"),
                         _ = listas => {}
+                        _ = vigia => {}
                     }
                     Ok(())
                 });
@@ -742,10 +784,11 @@ fn iniciar_aparelho(device_id: String, volume: u8, acesso: Arc<Mutex<String>>, c
                     Ok(()) => tentativa = 0,
                     Err(e) => {
                         tentativa += 1;
+                        log(&format!("aparelho: falhou: {e}"));
                         let _ = tx.send(Interno::Erro(format!("aparelho: {e}")));
                     }
                 }
-                std::thread::sleep(Duration::from_secs(if tentativa > 3 { 60 } else { 5 }));
+                std::thread::sleep(Duration::from_secs(if tentativa > 3 { 60 } else { 2 }));
             }
         })
         .ok();
@@ -896,6 +939,15 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
             let mut repetir = false;
             let mut usuario = String::new();
             let sessao: Sessao = Arc::new(Mutex::new(None));
+            let reconectar = Arc::new(AtomicBool::new(false));
+            // play que ainda não teve resposta do player, e o que repetir depois de reconectar
+            // (quando, comando, se já é a repetição)
+            let mut pendente: Option<(Instant, Comando, bool)> = None;
+            let mut repetir_depois: Option<Comando> = None;
+            let mut repetir_em: Option<Instant> = None;
+            // pra perceber que o PC voltou da suspensão (o laço nunca fica mais de 10 s parado)
+            let mut relogio = SystemTime::now();
+            let mut token_em = SystemTime::now();
             // gaveta: o que está tocando (contexto e faixa) e os itens de cada aba (pra saber o que foi clicado)
             let mut contexto = String::new();
             let mut faixa_uri = String::new();
@@ -910,6 +962,31 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
             }
 
             loop {
+                // ---- voltou da suspensão: a conexão com o Spotify não sobrevive; reconecta já
+                let agora = SystemTime::now();
+                let pulo = agora.duration_since(relogio).unwrap_or_default();
+                relogio = agora;
+                let suspendeu = pulo > Duration::from_secs(60);
+                if suspendeu {
+                    log(&format!("o PC ficou parado {} min (suspensão?), reconectando", pulo.as_secs() / 60));
+                }
+                // token novo de tempos em tempos e antes de qualquer reconexão (vale 1 h)
+                if aparelho_ligado && (suspendeu || agora.duration_since(token_em).unwrap_or_default() > Duration::from_secs(40 * 60)) {
+                    match api.acesso(&mut salvo) {
+                        Ok(a) => {
+                            if let Ok(mut x) = acesso.lock() {
+                                *x = a;
+                            }
+                            token_em = agora;
+                        }
+                        Err(e) => log(&format!("token: não renovou: {e}")),
+                    }
+                }
+                if aparelho_ligado && suspendeu {
+                    reconectar.store(true, Ordering::SeqCst);
+                    login_status(true, &tx!("reconectando ao Spotify…", "reconnecting to Spotify…"));
+                }
+
                 // ---- liga o aparelho assim que houver login
                 if !salvo.refresh_token.is_empty() && !aparelho_ligado {
                     match api.acesso(&mut salvo) {
@@ -917,7 +994,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             if let Ok(mut x) = acesso.lock() {
                                 *x = a;
                             }
-                            iniciar_aparelho(salvo.device_id.clone(), volume, acesso.clone(), controle.clone(), sessao.clone(), tx_int.clone());
+                            iniciar_aparelho(salvo.device_id.clone(), volume, acesso.clone(), controle.clone(), sessao.clone(), reconectar.clone(), tx_int.clone());
                             aparelho_ligado = true;
                             login_status(true, &tx!("conectando…", "connecting…"));
                             ao_evento(Evento::Playlists(vec![tx!("Músicas curtidas", "Liked Songs").into()]));
@@ -930,6 +1007,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                 while let Ok(m) = rx_int.try_recv() {
                     match m {
                         Interno::Faixa { nome, artista, duracao_ms, capa, uri } => {
+                            pendente = None;
                             faixa_uri = uri;
                             if aba_aberta == 0 {
                                 mostrar_aba(0, &gaveta[0], &faixa_uri, "", &tx_int, &http, &ao_evento);
@@ -940,6 +1018,7 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                             ao_evento(Evento::Capa(if capa.is_empty() { None } else { baixar_capa(&http, &capa) }));
                         }
                         Interno::Tocando(p) => {
+                            pendente = None;
                             tocando = true;
                             pos_ms = p;
                             pos_quando = Instant::now();
@@ -964,6 +1043,10 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                         Interno::Repetir(b) => repetir = b,
                         Interno::Usuario(u) => {
                             usuario = u;
+                            // reconectou: repete o play que tinha se perdido (dá um tempinho pro aparelho subir)
+                            if repetir_depois.is_some() {
+                                repetir_em = Some(Instant::now() + Duration::from_secs(2));
+                            }
                             login_status(true, &tx!("pronto", "ready"));
                         }
                         Interno::Playlists(v) => {
@@ -996,7 +1079,10 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                                 ao_evento(Evento::Gaveta { aba, itens: vec![], aviso: tx!("não consegui carregar: {erro}", "couldn't load: {erro}") });
                             }
                         }
-                        Interno::Erro(e) => login_status(true, &e),
+                        Interno::Erro(e) => {
+                            log(&format!("erro: {e}"));
+                            login_status(true, &e);
+                        }
                     }
                 }
                 // mostra o estado (a barra de progresso anda a cada volta)
@@ -1018,7 +1104,42 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
 
                 // ---- espera, atendendo os comandos na hora
                 let espera = if crate::bandeja::visivel() { Duration::from_millis(1000) } else { Duration::from_secs(10) };
-                let Ok(c) = rx.recv_timeout(espera) else { continue };
+                // play sem resposta em 8 s: a conexão caiu sem avisar; reconecta e repete uma vez
+                if let Some((quando, cmd, repetido)) = &pendente {
+                    if quando.elapsed() > Duration::from_secs(8) {
+                        log(&format!("play sem resposta em 8 s (repetição: {repetido})"));
+                        if *repetido {
+                            login_status(true, &tx!("o Spotify não respondeu; tente de novo", "Spotify didn't respond; try again"));
+                        } else {
+                            repetir_depois = Some(cmd.clone());
+                            reconectar.store(true, Ordering::SeqCst);
+                            login_status(true, &tx!("reconectando ao Spotify…", "reconnecting to Spotify…"));
+                        }
+                        pendente = None;
+                    }
+                }
+                let mut eh_repeticao = false;
+                let c = match repetir_em {
+                    Some(t) if Instant::now() >= t => {
+                        repetir_em = None;
+                        match repetir_depois.take() {
+                            Some(c) => {
+                                eh_repeticao = true;
+                                c
+                            }
+                            None => continue,
+                        }
+                    }
+                    _ => {
+                        let espera = if repetir_em.is_some() || pendente.is_some() { espera.min(Duration::from_millis(500)) } else { espera };
+                        let Ok(c) = rx.recv_timeout(espera) else { continue };
+                        c
+                    }
+                };
+                // só os comandos que mandam tocar algo esperam resposta do player
+                let espera_resposta = matches!(c, Comando::Playlist(_) | Comando::TocarResultado(_) | Comando::ItemGaveta(_, _))
+                    || (matches!(c, Comando::TocarPausar) && !tocando);
+                let copia = if espera_resposta { Some(c.clone()) } else { None };
                 let spirc = || controle.lock().ok().and_then(|c| c.clone());
                 let r: Result<(), String> = (|| {
                     let s = || spirc().ok_or_else(|| tx!("o aparelho ainda está conectando", "the device is still connecting").to_string());
@@ -1203,8 +1324,16 @@ pub fn iniciar(rx: mpsc::Receiver<Comando>, ao_evento: impl Fn(Evento) + Send + 
                     }
                     Ok(())
                 })();
-                if let Err(e) = r {
-                    login_status(!salvo.refresh_token.is_empty(), &e);
+                match (r, copia) {
+                    (Ok(()), Some(cmd)) => pendente = Some((Instant::now(), cmd, eh_repeticao)),
+                    // o aparelho recusou (canal fechado): reconecta e repete uma vez
+                    (Err(_), Some(cmd)) if aparelho_ligado && !eh_repeticao => {
+                        repetir_depois = Some(cmd);
+                        reconectar.store(true, Ordering::SeqCst);
+                        login_status(true, &tx!("reconectando ao Spotify…", "reconnecting to Spotify…"));
+                    }
+                    (Err(e), _) => login_status(!salvo.refresh_token.is_empty(), &e),
+                    _ => {}
                 }
             }
         })

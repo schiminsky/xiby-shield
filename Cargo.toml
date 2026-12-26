@@ -1,16 +1,22 @@
 [package]
 name = "xiby-shield"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 description = "Xiby Shield: dashboard pessoal leve: temperaturas, RGB direto no hardware, post-its, Switch via FTP, git dos projetos e RAM por app"
 publish = false
 
+# A lógica sem Windows (config, grade da lousa, Pomodoro, versões) fica em crates/nucleo,
+# com testes que rodam em qualquer sistema: cargo test --workspace
+[workspace]
+members = ["crates/nucleo"]
+
 [dependencies]
+xiby-nucleo = { path = "crates/nucleo" }
 # Renderizador por software + winit: sem OpenGL/Skia, bem menos RAM
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software"] }
 nvml-wrapper = "0.13"
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "network"] }
 suppaftp = { version = "13", default-features = false }
 tray-icon = { version = "0.28", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
@@ -41,13 +47,16 @@ serde_json = "1"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_Security",
+    "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
@@ -63,3 +72,13 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Pro dia a dia: mesma classe de velocidade do release, mas compila em segundos
+# (sem LTO, em paralelo, incremental). .\compilar.ps1 -Rapido → target\fast\xiby-shield.exe
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 1
+incremental = true
+strip = false

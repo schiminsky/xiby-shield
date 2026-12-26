@@ -202,7 +202,11 @@ Updating doesn't trigger UAC either. The app listens to the named events `Local\
 
 Download the `.zip` from the [Releases](https://github.com/schiminsky/xiby-shield/releases/latest) page, extract it to a permanent folder and open `xiby-shield.exe`. The [PawnIO](https://pawnio.eu/) driver must be installed. To start with Windows, run `instalar-inicializacao.ps1` as administrator.
 
-Each release is built by GitHub Actions from its tag (`.github/workflows/release.yml`).
+Each release is built by GitHub Actions from its tag (`.github/workflows/release.yml`), which first checks that the tag matches the version in `Cargo.toml`, runs the tests and checks `xiby-shield.exe --version`.
+
+### Updates
+
+*Settings → Updates* shows the installed version and checks the GitHub releases for a new one (a minute after opening and every 6 hours; it can be turned off). When there is one, a green dot shows on the gear. *Update* downloads the release `.exe` (at a limited speed), checks its size and the SHA-256 GitHub published, tests that the new version starts and only then replaces the file. If the new version exits with an error within its first minute, the previous one comes back by itself. Nothing is installed without that click.
 
 ### Build from source
 
@@ -215,6 +219,7 @@ Requirements:
 
 ```powershell
 .\compilar.ps1                   # release
+.\compilar.ps1 -Rapido           # fast profile: no LTO, builds in seconds (target\fast)
 .\compilar.ps1 -Debug
 .\instalar-inicializacao.ps1     # scheduled task that opens Xiby at logon, already elevated
 .\atualizar.ps1                  # builds and replaces the running version without UAC
@@ -222,7 +227,9 @@ Requirements:
 
 A plain `cargo build --release` works too. Optionally, `compilar.ps1` can throttle `cargo` downloads: point the `XIBY_PROXY_LIMITE` environment variable to a Python HTTP proxy that takes `<port> <MB/s>` (and `XIBY_PYTHON` to `python.exe`, if it isn't on the PATH).
 
-The executable asks for administrator rights when it opens. `xiby-shield.exe --diag` reads every sensor and device once and writes the result to `%APPDATA%\Xiby Shield\diag.txt`.
+Tests: `cargo test -p xiby-nucleo` runs the logic tests on any system; `cargo test --workspace` runs all of them (from an administrator terminal, since the test `.exe` also asks for elevation). GitHub Actions (`.github/workflows/ci.yml`) runs both on every push and PR.
+
+The executable asks for administrator rights when it opens. `xiby-shield.exe --version` prints the version. `xiby-shield.exe --diag` reads every sensor and device once and writes the result to `%APPDATA%\Xiby Shield\diag.txt`.
 
 ## Settings and files
 
@@ -260,6 +267,8 @@ In macros, text is typed as is and commands go in braces:
 The code and its comments are in Portuguese.
 
 ```
+crates/nucleo/      the logic without Windows or UI, with tests: config, board grid,
+                    Pomodoro, colours and tags, versions and SHA-256 for the updater
 src/
   main.rs           window, sensor loop, wiring between the UI and the modules
   pawnio.rs         PawnIO driver (CPU MSRs)
@@ -276,11 +285,12 @@ src/
   switch.rs         Switch FTP
   git.rs            repository status
   notas.rs          sticky notes
-  layout.rs         board grid
+  layout.rs         layout.json (the grid itself lives in the core crate)
+  atualizacao.rs    download the release, check it and swap the .exe
   atalhos.rs        macros, Print Screen, game mode
   sem_admin.rs      scheduled tasks to run without elevation
   bandeja.rs        tray icon
-  config.rs         config.json
+  config.rs         config.json (the fields live in the core crate)
   idioma.rs         Portuguese/English for texts built in Rust
 ui/painel.slint     the whole UI
 lang/en/            English translation of the UI (.po, bundled into the .exe)

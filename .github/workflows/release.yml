@@ -21,8 +21,26 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # a tag, o Cargo.toml e as notas da release têm que bater antes de publicar qualquer coisa
+      - name: Tag e versão batem
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -qx "version = \"$v\"" Cargo.toml || { echo "a tag $GITHUB_REF_NAME não bate com a versão do Cargo.toml"; exit 1; }
+          grep -q '[^[:space:]]' docs/release-notes.md || { echo "docs/release-notes.md está vazio"; exit 1; }
+
+      - name: Testes
+        run: cargo test --workspace --locked
+
       - name: Compilar
         run: cargo build --release --locked
+
+      - name: Diz a própria versão
+        shell: bash
+        run: |
+          esperado="Xiby Shield $(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          test "$(target/release/xiby-shield.exe --version | tr -d '\r')" = "$esperado"
 
       - name: Empacotar
         shell: pwsh
@@ -35,7 +53,10 @@ jobs:
           New-Item -ItemType Directory "$pasta\modulos" | Out-Null
           Copy-Item modulos\COPYING.LGPL-2.1 "$pasta\modulos"
           Compress-Archive -Path $pasta -DestinationPath "$pasta-windows-x64.zip"
-          (Get-FileHash "$pasta-windows-x64.zip" -Algorithm SHA256).Hash.ToLower() + "  $pasta-windows-x64.zip" | Set-Content SHA256SUMS.txt
+          # o .exe solto é o que o atualizador do app baixa (o GitHub publica o SHA-256 de cada arquivo)
+          Copy-Item target\release\xiby-shield.exe xiby-shield.exe
+          $somas = foreach ($a in "$pasta-windows-x64.zip", "xiby-shield.exe") { (Get-FileHash $a -Algorithm SHA256).Hash.ToLower() + "  $a" }
+          $somas | Set-Content SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
@@ -44,4 +65,5 @@ jobs:
           body_path: docs/release-notes.md
           files: |
             xiby-shield-${{ github.ref_name }}-windows-x64.zip
+            xiby-shield.exe
             SHA256SUMS.txt

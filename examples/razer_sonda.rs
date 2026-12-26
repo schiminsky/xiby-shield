@@ -1,4 +1,11 @@
 //! Só leitura: DPI e polling do mouse, modo jogo do teclado. cargo run --release --example razer_sonda
+// o razer.rs usa a macro de idioma do app; aqui basta o texto em português
+macro_rules! tx {
+    ($pt:literal, $en:literal $(, $($arg:tt)*)?) => {
+        format!($pt $(, $($arg)*)?)
+    };
+}
+
 #[path = "../src/razer.rs"]
 mod razer;
 

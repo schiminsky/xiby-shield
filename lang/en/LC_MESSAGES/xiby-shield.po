@@ -551,3 +551,444 @@ msgstr "RECENT TRANSFERS"
 msgctxt "ui"
 msgid "Nenhum envio ainda."
 msgstr "Nothing sent yet."
+
+msgctxt "ui"
+msgid "pausa"
+msgstr "break"
+
+msgctxt "ui"
+msgid "pausa longa"
+msgstr "long break"
+
+msgctxt "ui"
+msgid "foco"
+msgstr "focus"
+
+msgctxt "ui"
+msgid "Foco (Pomodoro)"
+msgstr "Focus (Pomodoro)"
+
+msgctxt "ui"
+msgid "Modo jogo"
+msgstr "Game mode"
+
+msgctxt "ui"
+msgid "Rede"
+msgstr "Network"
+
+msgctxt "ui"
+msgid "Tarefas"
+msgstr "Tasks"
+
+msgctxt "ui"
+msgid "GITHUB"
+msgstr "GITHUB"
+
+msgctxt "ui"
+msgid "Token (só leitura) pra ver PRs, revisões pedidas e o CI no card de git."
+msgstr "Token (read-only) to see PRs, requested reviews and CI in the git card."
+
+msgctxt "ui"
+msgid "token salvo"
+msgstr "token saved"
+
+msgctxt "ui"
+msgid "Salvar"
+msgstr "Save"
+
+msgctxt "ui"
+msgid "MODO JOGO"
+msgstr "GAME MODE"
+
+msgctxt "ui"
+msgid "Apps fechados no modo jogo…"
+msgstr "Apps closed in game mode…"
+
+msgctxt "ui"
+msgid "FOCO"
+msgstr "FOCUS"
+
+
+msgctxt "ui"
+msgid "REDE"
+msgstr "NETWORK"
+
+msgctxt "ui"
+msgid "parado"
+msgstr "stopped"
+
+msgctxt "ui"
+msgid "pausado"
+msgstr "paused"
+
+msgctxt "ui"
+msgid "TAREFAS"
+msgstr "TASKS"
+
+msgctxt "ui"
+msgid "Nova tarefa e Enter"
+msgstr "New task and Enter"
+
+msgctxt "ui"
+msgid "Nada por fazer."
+msgstr "Nothing to do."
+
+msgctxt "ui"
+msgid "Limpar concluídas"
+msgstr "Clear completed"
+
+msgctxt "ui"
+msgid "Local"
+msgstr "Local"
+
+msgctxt "ui"
+msgid "GitHub · {} revisões"
+msgstr "GitHub · {} reviews"
+
+msgctxt "ui"
+msgid "GitHub"
+msgstr "GitHub"
+
+msgctxt "ui"
+msgid "revisar: "
+msgstr "review: "
+
+msgctxt "ui"
+msgid "CI falhou: "
+msgstr "CI failed: "
+
+msgctxt "ui"
+msgid "CI rodando: "
+msgstr "CI running: "
+
+msgctxt "ui"
+msgid "Pomodoro"
+msgstr "Pomodoro"
+
+msgctxt "ui"
+msgid "nenhum jogo aberto"
+msgstr "no game running"
+
+msgctxt "ui"
+msgid "sem internet"
+msgstr "no internet"
+
+msgctxt "ui"
+msgid "PRÓXIMO: FOCO"
+msgstr "NEXT: FOCUS"
+
+msgctxt "ui"
+msgid "FOCOS HOJE"
+msgstr "FOCUS SESSIONS TODAY"
+
+msgctxt "ui"
+msgid "Pausar"
+msgstr "Pause"
+
+msgctxt "ui"
+msgid "Começar"
+msgstr "Start"
+
+msgctxt "ui"
+msgid "Pular fase"
+msgstr "Skip phase"
+
+msgctxt "ui"
+msgid "Zerar"
+msgstr "Reset"
+
+msgctxt "ui"
+msgid "TEMPOS (MIN)"
+msgstr "DURATIONS (MIN)"
+
+msgctxt "ui"
+msgid "longa (a cada 4)"
+msgstr "long (every 4)"
+
+msgctxt "ui"
+msgid "RGB nesta cor durante o foco"
+msgstr "RGB in this color while focusing"
+
+msgctxt "ui"
+msgid "Som no fim de cada fase"
+msgstr "Sound at the end of each phase"
+
+msgctxt "ui"
+msgid "JOGANDO HÁ"
+msgstr "PLAYING FOR"
+
+msgctxt "ui"
+msgid "FECHADOS"
+msgstr "CLOSED"
+
+msgctxt "ui"
+msgid "FECHAR QUANDO UM JOGO DA STEAM ABRIR"
+msgstr "CLOSE WHEN A STEAM GAME STARTS"
+
+msgctxt "ui"
+msgid "Fecha ao abrir o jogo e reabre quando ele fecha."
+msgstr "Closed when the game starts and reopened when it exits."
+
+msgctxt "ui"
+msgid "BAIXANDO"
+msgstr "DOWNLOAD"
+
+msgctxt "ui"
+msgid "ENVIANDO"
+msgstr "UPLOAD"
+
+msgctxt "ui"
+msgid "LATÊNCIA"
+msgstr "LATENCY"
+
+msgctxt "ui"
+msgid "QUEDAS HOJE"
+msgstr "DROPS TODAY"
+
+msgctxt "ui"
+msgid "download"
+msgstr "download"
+
+msgctxt "ui"
+msgid "upload"
+msgstr "upload"
+
+msgctxt "ui"
+msgid "QUEDAS"
+msgstr "DROPS"
+
+msgctxt "ui"
+msgid "Nenhuma queda desde que o Xiby abriu."
+msgstr "No drops since Xiby started."
+
+msgctxt "ui"
+msgid "grade"
+msgstr "grid"
+
+msgctxt "ui"
+msgid "16 × 10 (grande)"
+msgstr "16 × 10 (large)"
+
+msgctxt "ui"
+msgid "24 × 15 (médio)"
+msgstr "24 × 15 (medium)"
+
+msgctxt "ui"
+msgid "32 × 20 (pequeno)"
+msgstr "32 × 20 (small)"
+
+msgctxt "ui"
+msgid "tema"
+msgstr "theme"
+
+msgctxt "ui"
+msgid "Escuro"
+msgstr "Dark"
+
+msgctxt "ui"
+msgid "Claro"
+msgstr "Light"
+
+msgctxt "ui"
+msgid "Verde"
+msgstr "Green"
+
+msgctxt "ui"
+msgid "Rosa"
+msgstr "Pink"
+
+msgctxt "ui"
+msgid "A fazer"
+msgstr "To do"
+
+msgctxt "ui"
+msgid "ANEXOS"
+msgstr "ATTACHMENTS"
+
+msgctxt "ui"
+msgid "Abrir no ClickUp"
+msgstr "Open in ClickUp"
+
+msgctxt "ui"
+msgid "Abrir no navegador"
+msgstr "Open in browser"
+
+msgctxt "ui"
+msgid "Alta"
+msgstr "High"
+
+msgctxt "ui"
+msgid "Apagar"
+msgstr "Delete"
+
+msgctxt "ui"
+msgid "Baixa"
+msgstr "Low"
+
+msgctxt "ui"
+msgid "CAMPOS"
+msgstr "FIELDS"
+
+msgctxt "ui"
+msgid "COMENTÁRIOS · "
+msgstr "COMMENTS · "
+
+msgctxt "ui"
+msgid "DESCRIÇÃO"
+msgstr "DESCRIPTION"
+
+msgctxt "ui"
+msgid "Detalhes"
+msgstr "Details"
+
+msgctxt "ui"
+msgid "ESTIMADO"
+msgstr "ESTIMATE"
+
+msgctxt "ui"
+msgid "Escrever um comentário e Enter"
+msgstr "Write a comment and press Enter"
+
+msgctxt "ui"
+msgid "Fazendo"
+msgstr "Doing"
+
+msgctxt "ui"
+msgid "Feito"
+msgstr "Done"
+
+msgctxt "ui"
+msgid "GASTO"
+msgstr "TRACKED"
+
+msgctxt "ui"
+msgid "INÍCIO"
+msgstr "START"
+
+msgctxt "ui"
+msgid "Kanban"
+msgstr "Kanban"
+
+msgctxt "ui"
+msgid "Limpar concluídas (locais)"
+msgstr "Clear done (local)"
+
+msgctxt "ui"
+msgid "Lista agrupada"
+msgstr "Grouped list"
+
+msgctxt "ui"
+msgid "NOTAS"
+msgstr "NOTES"
+
+msgctxt "ui"
+msgid "Normal"
+msgstr "Normal"
+
+msgctxt "ui"
+msgid "Nova tarefa no ClickUp e Enter"
+msgstr "New ClickUp task and Enter"
+
+msgctxt "ui"
+msgid "PRAZO"
+msgstr "DUE"
+
+msgctxt "ui"
+msgid "PRIORIDADE"
+msgstr "PRIORITY"
+
+msgctxt "ui"
+msgid "RESPONSÁVEIS"
+msgstr "ASSIGNEES"
+
+msgctxt "ui"
+msgid "SUBTAREFAS"
+msgstr "SUBTASKS"
+
+msgctxt "ui"
+msgid "Sem"
+msgstr "None"
+
+msgctxt "ui"
+msgid "Sem descrição."
+msgstr "No description."
+
+msgctxt "ui"
+msgid "TAREFAS E CLICKUP"
+msgstr "TASKS AND CLICKUP"
+
+msgctxt "ui"
+msgid "TAREFAS E NOTAS"
+msgstr "TASKS AND NOTES"
+
+msgctxt "ui"
+msgid "Token pessoal do ClickUp (Configurações › Apps no ClickUp) pra ver e mexer nas suas tarefas."
+msgstr "ClickUp personal token (Settings › Apps in ClickUp) to see and work on your tasks."
+
+msgctxt "ui"
+msgid "Urgente"
+msgstr "Urgent"
+
+msgctxt "ui"
+msgid "Virar post-it"
+msgstr "Make it a sticky note"
+
+msgctxt "ui"
+msgid "carregando…"
+msgstr "loading…"
+
+msgctxt "ui"
+msgid "cor (sugestões que combinam com o tema)"
+msgstr "color (suggestions that suit the theme)"
+
+msgctxt "ui"
+msgid "escolha onde criar"
+msgstr "pick where to create"
+
+msgctxt "ui"
+msgid "jeito"
+msgstr "layout"
+
+msgctxt "ui"
+msgid "lista nova"
+msgstr "new tasks in"
+
+msgctxt "ui"
+msgid "outra cor: #RRGGBB e Enter"
+msgstr "other color: #RRGGBB and Enter"
+
+msgctxt "ui"
+msgid "tags separadas por vírgula e Enter"
+msgstr "comma-separated tags and Enter"
+
+msgctxt "ui"
+msgid "Baixar"
+msgstr "Download"
+
+msgctxt "ui"
+msgid "Ver aqui"
+msgstr "View here"
+
+msgctxt "ui"
+msgid "ATUALIZAÇÕES"
+msgstr "UPDATES"
+
+msgctxt "ui"
+msgid "Versão {}"
+msgstr "Version {}"
+
+msgctxt "ui"
+msgid "Procurar versão nova sozinho"
+msgstr "Check for new versions automatically"
+
+msgctxt "ui"
+msgid "Procurar agora"
+msgstr "Check now"
+
+msgctxt "ui"
+msgid "Atualizar para {}"
+msgstr "Update to {}"
+
+msgctxt "ui"
+msgid "Novidades"
+msgstr "What's new"

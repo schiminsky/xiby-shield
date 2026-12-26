@@ -1,4 +1,4 @@
-import { ScrollView, ListView, LineEdit, Slider, CheckBox } from "std-widgets.slint";
+import { ScrollView, ListView, LineEdit, Slider, CheckBox, Palette } from "std-widgets.slint";
 
 export struct AppRam {
     nome: string,
@@ -14,6 +14,85 @@ export struct Repo {
     frente: int,
     atras: int,
     erro: bool,
+    // CI do branch atual no GitHub: 0 sem info, 1 ok, 2 falhou, 3 rodando
+    ci: int,
+}
+
+export struct GhItem {
+    titulo: string,
+    sub: string,
+    // 0 revisão pedida, 1 PR seu, 2 CI falhou, 3 CI rodando
+    tipo: int,
+    url: string,
+}
+
+export struct TagUi {
+    nome: string,
+    fundo: color,
+    letra: color,
+}
+
+// Tarefa local (origem 0) ou do ClickUp (origem 1)
+export struct TarefaUi {
+    id: string,
+    origem: int,
+    texto: string,
+    // 0 a fazer, 1 fazendo, 2 feito
+    coluna: int,
+    status: string,
+    tem-cor: bool,
+    fundo: color,
+    ponto: color,
+    tags: [TagUi],
+    prazo: string,
+    atrasada: bool,
+    cor-hex: string,
+    tags-texto: string,
+}
+
+export struct CorSugestao {
+    hex: string,
+    fundo: color,
+}
+
+export struct LinhaMd { tipo: int, texto: string, url: string }
+export struct ItemCheck { id: string, nome: string, feito: bool }
+export struct ChecklistUi { id: string, nome: string, itens: [ItemCheck] }
+export struct SubUi { id: string, nome: string, status: string, cor: color }
+export struct CampoUi { nome: string, valor: string }
+export struct AnexoUi { nome: string, url: string, imagem: bool }
+export struct ComentUi { autor: string, quando: string, texto: string, imagens: [AnexoUi] }
+
+// Tudo de uma tarefa do ClickUp, pra janela de detalhes
+export struct CuDetalhe {
+    carregando: bool,
+    erro: string,
+    id: string,
+    nome: string,
+    caminho: string,
+    url: string,
+    status-cor: color,
+    statuses: [string],
+    status-idx: int,
+    prioridade: int,
+    prazo: string,
+    inicio: string,
+    estimado: string,
+    gasto: string,
+    responsaveis: string,
+    ligacoes: string,
+    tags: [TagUi],
+    descricao: [LinhaMd],
+    checklists: [ChecklistUi],
+    subtarefas: [SubUi],
+    campos: [CampoUi],
+    anexos: [AnexoUi],
+    comentarios: [ComentUi],
+}
+
+export struct AppJogo {
+    nome: string,
+    marcado: bool,
 }
 
 export struct PostIt {
@@ -162,22 +241,36 @@ global Fonte {
     out property <length> destaque: 32px * Escala.k;
 }
 
-global Tema {
-    out property <color> fundo: #0e1116;
-    out property <color> card: #171b21;
-    out property <color> borda: #262c35;
-    out property <color> texto: #e6edf3;
-    out property <color> fraco: #8b949e;
-    out property <color> verde: #3ddc4a;
-    out property <color> amarelo: #e3b341;
-    out property <color> vermelho: #f85149;
-    out property <color> azul: #58a6ff;
-    out property <color> realce: #1f2630;
-    out property <color> botao: #232a33;
-    out property <color> botao-ok: #1f6f2b;
+// As cores vêm do tema escolhido (src/tema.rs); estes valores são só o tema escuro de partida.
+export global Tema {
+    in-out property <bool> claro: false;
+    // falso quando o Windows está com "Efeitos de animação" desligado: tudo muda sem deslizar
+    in-out property <bool> animar: true;
+    in-out property <color> fundo: #121417;
+    in-out property <color> card: #1a1d21;
+    in-out property <color> borda: #2a2e34;
+    in-out property <color> texto: #e2e5e9;
+    in-out property <color> fraco: #959ca6;
+    in-out property <color> verde: #86c79b;
+    in-out property <color> amarelo: #ddbb7c;
+    in-out property <color> vermelho: #ee8a85;
+    in-out property <color> azul: #8ab4e8;
+    // seleção e interação (contornos, alças, item escolhido)
+    in-out property <color> destaque: #8ab4e8;
+    in-out property <color> realce: #23272d;
+    in-out property <color> botao: #262a30;
+    in-out property <color> botao-hover: #30353c;
+    in-out property <color> botao-ok: #2b4a38;
     // barras flutuantes e menus
-    out property <color> flutuante: #1f242b;
-    out property <color> sombra: #000000a0;
+    in-out property <color> flutuante: #1f2328;
+    in-out property <color> gaveta: #1d2025;
+    in-out property <color> desligado: #1c1f23;
+    // fase de foco do Pomodoro
+    in-out property <color> foco: #e8a27a;
+    in-out property <color> sombra: #00000099;
+    // papel e texto dos post-its, por índice (cada tema desenha no seu tom)
+    in-out property <[color]> papeis: [#5e5238, #58404a, #3b5244, #34485c, #5e4532];
+    in-out property <[color]> textos: [#ede6d6, #bdb6a8, #1b1b1b, #f0a6a0, #a8c8f0, #a6d8b0, #cdb0e8];
 }
 
 // ---------------------------------------------------------------- blocos base
@@ -227,7 +320,7 @@ component Botao inherits Rectangle {
     height: Tam.controle;
     min-width: max(Tam.t32, txt.preferred-width + 2 * Esp.p3);
     border-radius: Tam.raio;
-    background: !root.ativo ? #1a1f26 : toque.pressed ? root.cor.darker(30%) : toque.has-hover ? root.cor.brighter(25%) : root.cor;
+    background: !root.ativo ? Tema.desligado : toque.pressed ? root.cor.darker(Tema.claro ? 8% : 30%) : toque.has-hover ? (Tema.claro ? root.cor.darker(5%) : root.cor.brighter(25%)) : root.cor;
     txt := Text { text: root.texto; color: root.ativo ? Tema.texto : Tema.fraco; font-size: Fonte.pequena; horizontal-alignment: center; vertical-alignment: center; }
     toque := TouchArea { enabled: root.ativo; mouse-cursor: pointer; clicked => { root.clicado(); } }
 }
@@ -250,7 +343,7 @@ component Seletor inherits Rectangle {
     border-radius: Tam.raio;
     border-width: Tam.borda;
     border-color: Tema.borda;
-    background: !root.enabled ? #1a1f26 : area.has-hover ? Tema.botao.brighter(25%) : Tema.botao;
+    background: !root.enabled ? Tema.desligado : area.has-hover ? Tema.botao-hover : Tema.botao;
     HorizontalLayout {
         padding-left: Esp.p2;
         padding-right: Esp.p2;
@@ -288,7 +381,7 @@ component Seletor inherits Rectangle {
             border-width: Tam.borda;
             border-color: Tema.borda;
             drop-shadow-blur: Esp.p2;
-            drop-shadow-color: #00000099;
+            drop-shadow-color: Tema.sombra;
             VerticalLayout {
                 padding: Esp.p1;
                 for item[i] in root.model: Rectangle {
@@ -403,7 +496,7 @@ component BotaoBarra inherits Rectangle {
     width: Tam.t32;
     height: Tam.t32;
     border-radius: Tam.raio;
-    background: root.ligado ? Tema.azul.transparentize(70%) : toque.has-hover ? Tema.realce : transparent;
+    background: root.ligado ? Tema.destaque.transparentize(70%) : toque.has-hover ? Tema.realce : transparent;
     toque := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
     @children
 }
@@ -515,7 +608,7 @@ component LinhaLateral inherits Rectangle {
     background: Tema.card;
     border-radius: Tam.raio-card;
     border-width: Tam.borda;
-    border-color: root.arrastando || toque.has-hover ? Tema.azul : Tema.borda;
+    border-color: root.arrastando || toque.has-hover ? Tema.destaque : Tema.borda;
     toque := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
     HorizontalLayout {
         padding-left: Esp.p2 + Esp.p1;
@@ -563,10 +656,10 @@ component Chave inherits Rectangle {
     height: Tam.t16 + Esp.p1;
     border-radius: self.height / 2;
     background: !root.ativo ? Tema.borda : root.ligado ? Tema.botao-ok : Tema.botao;
-    animate background { duration: 150ms; }
+    animate background { duration: Tema.animar ? 150ms : 0ms; }
     Rectangle {
         x: root.ligado ? parent.width - self.width - Esp.p1 / 2 : Esp.p1 / 2;
-        animate x { duration: 150ms; easing: ease-out; }
+        animate x { duration: Tema.animar ? 150ms : 0ms; easing: ease-out; }
         y: (parent.height - self.height) / 2;
         width: parent.height - Esp.p1;
         height: parent.height - Esp.p1;
@@ -596,7 +689,7 @@ component CardLateral inherits Rectangle {
     background: Tema.card;
     border-radius: Tam.raio-card;
     border-width: Tam.borda;
-    border-color: root.arrastando ? Tema.azul : Tema.borda;
+    border-color: root.arrastando ? Tema.destaque : Tema.borda;
     clip: true;
     if root.clicavel: TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
     VerticalLayout {
@@ -643,6 +736,16 @@ component Bloco inherits Rectangle {
     in property <string> titulo;
     in property <string> canto;
     in property <bool> livre: false;
+    // tamanho fixo da grade: o card nunca passa da borda
+    in property <int> colunas: 24;
+    in property <int> linhas: 15;
+    // Tamanho mínimo: o maior entre o que o layout do card pede (botões, campos, linhas)
+    // e este piso, pra partes que o layout não enxerga (gaveta, uma linha de capas...).
+    // Card novo: se o conteúdo tiver algo posicionado à mão, ajuste o piso.
+    in property <length> min-largura: Tam.t192;
+    in property <length> min-altura: Tam.t96;
+    out property <int> min-w: max(1, ceil((max(conteudo.min-width, root.min-largura) + Esp.p3) / max(1px, root.cw)));
+    out property <int> min-h: max(1, ceil((max(conteudo.min-height, root.min-altura) + Esp.p3) / max(1px, root.ch)));
     callback mover(int, int, int);
     callback redimensionar(int, int, int);
     callback previa(Caixa);
@@ -653,12 +756,18 @@ component Bloco inherits Rectangle {
     property <length> dh: 0px;
     property <bool> ativo: false;
 
+    pure function alvo-w() -> int {
+        min(root.colunas - root.caixa.x, max(root.min-w, round((root.caixa.w * root.cw + root.dw) / root.cw)))
+    }
+    pure function alvo-h() -> int {
+        min(root.linhas - root.caixa.y, max(root.min-h, round((root.caixa.h * root.ch + root.dh) / root.ch)))
+    }
     pure function alvo() -> Caixa {
         {
-            x: max(0, round((root.caixa.x * root.cw + root.dx) / root.cw)),
-            y: max(0, round((root.caixa.y * root.ch + root.dy) / root.ch)),
-            w: max(1, round((root.caixa.w * root.cw + root.dw) / root.cw)),
-            h: max(1, round((root.caixa.h * root.ch + root.dh) / root.ch)),
+            x: min(root.colunas - root.caixa.w, max(0, round((root.caixa.x * root.cw + root.dx) / root.cw))),
+            y: min(root.linhas - root.caixa.h, max(0, round((root.caixa.y * root.ch + root.dy) / root.ch))),
+            w: root.alvo-w(),
+            h: root.alvo-h(),
         }
     }
     function soltar-posicao() {
@@ -680,7 +789,7 @@ component Bloco inherits Rectangle {
     height: root.caixa.h * root.ch + root.dh;
     z: root.ativo ? 10 : 0;
 
-    Card {
+    conteudo := Card {
         x: 0;
         y: 0;
         width: parent.width - Esp.p3;
@@ -689,7 +798,7 @@ component Bloco inherits Rectangle {
         canto: root.canto;
         livre: root.livre;
         drop-shadow-blur: root.ativo ? Esp.p3 : 0px;
-        drop-shadow-color: #00000099;
+        drop-shadow-color: Tema.sombra;
         @children
     }
 
@@ -739,7 +848,7 @@ component Bloco inherits Rectangle {
             width: Esp.p1;
             height: Tam.t32;
             border-radius: Esp.p1;
-            background: alca-l.has-hover || alca-l.pressed ? Tema.azul : Tema.borda;
+            background: alca-l.has-hover || alca-l.pressed ? Tema.destaque : Tema.borda;
         }
         alca-l := TouchArea {
             mouse-cursor: ew-resize;
@@ -766,7 +875,7 @@ component Bloco inherits Rectangle {
             width: Tam.t32;
             height: Esp.p1;
             border-radius: Esp.p1;
-            background: alca-a.has-hover || alca-a.pressed ? Tema.azul : Tema.borda;
+            background: alca-a.has-hover || alca-a.pressed ? Tema.destaque : Tema.borda;
         }
         alca-a := TouchArea {
             mouse-cursor: ns-resize;
@@ -777,6 +886,431 @@ component Bloco inherits Rectangle {
             }
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.up && root.ativo) { root.soltar-tamanho(); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- tarefas (local e ClickUp)
+
+// Divisória arrastável entre duas áreas (posição absoluta do mouse em `arrastou`)
+component Divisor inherits Rectangle {
+    callback arrastou(length);
+    callback soltou();
+    width: Esp.p2;
+    Rectangle {
+        width: Tam.borda * 2;
+        height: parent.height - Esp.p3;
+        background: ta.has-hover || ta.pressed ? Tema.destaque : Tema.borda.transparentize(50%);
+    }
+    ta := TouchArea {
+        mouse-cursor: ew-resize;
+        moved => { if (self.pressed) { root.arrastou(self.absolute-position.x + self.mouse-x); } }
+        pointer-event(e) => { if (e.kind == PointerEventKind.up) { root.soltou(); } }
+    }
+}
+
+// Anexo ou imagem do ClickUp: clique abre (imagem aqui, o resto no navegador), botão direito mostra as opções
+component ItemAnexo inherits Rectangle {
+    in property <AnexoUi> a;
+    callback abrir(AnexoUi);
+    callback menu(AnexoUi, length, length);
+    height: Tam.t16 + Esp.p2;
+    Text {
+        x: 0;
+        width: parent.width;
+        text: (root.a.imagem ? "▣  " : "↗  ") + root.a.nome;
+        color: toque.has-hover ? Tema.texto : Tema.destaque;
+        font-size: Fonte.normal;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    toque := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.abrir(root.a); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                root.menu(root.a, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+// Etiqueta de tag: cor no tom do tema (as sugestões nunca usam as cores do próprio tema)
+component Etiqueta inherits Rectangle {
+    in property <TagUi> tag;
+    height: Tam.t16;
+    width: et.preferred-width + Esp.p2;
+    border-radius: Tam.raio;
+    background: root.tag.fundo;
+    et := Text { text: root.tag.nome; color: root.tag.letra; font-size: Fonte.pequena; vertical-alignment: center; horizontal-alignment: center; }
+}
+
+// Linha de tags que corta o que não couber (não alarga o cartão)
+component LinhaTags inherits Rectangle {
+    in property <[TagUi]> tags;
+    min-width: 0px;
+    height: Tam.t16;
+    clip: true;
+    HorizontalLayout {
+        x: 0;
+        width: self.preferred-width;
+        spacing: Esp.p1;
+        for g in root.tags: Etiqueta { tag: g; }
+    }
+}
+
+// Toque comum de cartão e linha: clique abre, botão direito abre o menu, arrastar muda de coluna
+component ToqueTarefa inherits TouchArea {
+    callback abrir();
+    callback menu(length, length);
+    callback arrastou(length);
+    callback soltou();
+    property <bool> mexeu: false;
+    mouse-cursor: self.mexeu ? MouseCursor.move : MouseCursor.pointer;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) { self.mexeu = false; }
+        if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+            root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && self.mexeu) { root.soltou(); }
+    }
+    moved => {
+        if (self.pressed && (abs(self.mouse-x - self.pressed-x) > Esp.p2 || abs(self.mouse-y - self.pressed-y) > Esp.p2)) {
+            self.mexeu = true;
+            root.arrastou(self.absolute-position.x + self.mouse-x);
+        }
+    }
+    clicked => { if (!self.mexeu) { root.abrir(); } }
+}
+
+// Cartão do kanban (A1)
+component CartaoTarefa inherits Rectangle {
+    in property <TarefaUi> t;
+    callback abrir();
+    callback menu(length, length);
+    callback arrastou(length);
+    callback soltou();
+    border-radius: Tam.raio;
+    background: root.t.tem-cor ? root.t.fundo : Tema.realce;
+    border-width: toque.has-hover ? Tam.borda : 0px;
+    border-color: Tema.destaque;
+    VerticalLayout {
+        padding: Esp.p2;
+        spacing: Esp.p1;
+        Text {
+            text: root.t.texto;
+            color: root.t.coluna == 2 ? Tema.fraco : Tema.texto;
+            font-size: Fonte.pequena;
+            wrap: word-wrap;
+        }
+        if root.t.tags.length > 0 || root.t.prazo != "" || root.t.origem == 1: HorizontalLayout {
+            spacing: Esp.p1;
+            LinhaTags { tags: root.t.tags; horizontal-stretch: 1; }
+            if root.t.prazo != "": Text { text: root.t.prazo; color: root.t.atrasada ? Tema.vermelho : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+            if root.t.origem == 1: Ponto { cor: root.t.ponto; }
+        }
+    }
+    toque := ToqueTarefa {
+        abrir => { root.abrir(); }
+        menu(x, y) => { root.menu(x, y); }
+        arrastou(x) => { root.arrastou(x); }
+        soltou => { root.soltou(); }
+    }
+}
+
+// Coluna do kanban
+component ColunaKanban inherits Rectangle {
+    in property <string> titulo;
+    in property <[TarefaUi]> itens;
+    in property <bool> alvo: false;
+    in property <int> indice;
+    callback abrir(TarefaUi);
+    callback menu(TarefaUi, length, length);
+    // posição absoluta do mouse enquanto arrasta um cartão
+    callback arrastou(TarefaUi, length);
+    callback soltou(TarefaUi);
+    border-radius: Tam.raio;
+    background: root.alvo ? Tema.destaque.transparentize(88%) : transparent;
+    border-width: Tam.borda;
+    border-color: root.alvo ? Tema.destaque : Tema.borda;
+    VerticalLayout {
+        padding: Esp.p1;
+        spacing: Esp.p1;
+        Text { text: root.titulo + " · " + root.itens.length; color: Tema.fraco; font-size: Fonte.pequena; height: Tam.t16; vertical-alignment: center; overflow: elide; }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: lista-col.preferred-height;
+            lista-col := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                spacing: Esp.p1;
+                for t in root.itens: CartaoTarefa {
+                    t: t;
+                    abrir => { root.abrir(t); }
+                    menu(x, y) => { root.menu(t, x, y); }
+                    arrastou(x) => { root.arrastou(t, x); }
+                    soltou => { root.soltou(t); }
+                }
+            }
+        }
+    }
+}
+
+// Linha da lista agrupada (A2)
+component LinhaTarefa inherits Rectangle {
+    in property <TarefaUi> t;
+    callback abrir();
+    callback menu(length, length);
+    callback marcar(bool);
+    callback arrastou(length);
+    callback soltou();
+    height: Tam.controle;
+    border-radius: Tam.raio;
+    background: toque.has-hover ? Tema.realce : transparent;
+    toque := ToqueTarefa {
+        abrir => { root.abrir(); }
+        menu(x, y) => { root.menu(x, y); }
+        arrastou(x) => { root.arrastou(x); }
+        soltou => { root.soltou(); }
+    }
+    HorizontalLayout {
+        padding-left: Esp.p1;
+        padding-right: Esp.p2;
+        spacing: Esp.p2;
+        CheckBox { checked: root.t.coluna == 2; toggled => { root.marcar(self.checked); } }
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: Tam.t8; height: Tam.t8; border-radius: 2px; background: root.t.tem-cor ? root.t.ponto : root.t.origem == 1 ? root.t.ponto : Tema.borda; }
+        }
+        Text {
+            text: root.t.texto;
+            color: root.t.coluna == 2 ? Tema.fraco : Tema.texto;
+            font-size: Fonte.normal;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.t.tags.length > 0: VerticalLayout { alignment: center; LinhaTags { tags: root.t.tags; max-width: Tam.t192; } }
+        if root.t.prazo != "": Text { text: root.t.prazo; color: root.t.atrasada ? Tema.vermelho : Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
+    }
+}
+
+// Tarefas: escrever, ver em kanban (A1) ou lista agrupada (A2), e o menu de cada uma
+component PainelTarefas inherits Rectangle {
+    // 0 = kanban (A1), 1 = lista agrupada (A2)
+    in property <int> modo: 0;
+    in property <[TarefaUi]> col0;
+    in property <[TarefaUi]> col1;
+    in property <[TarefaUi]> col2;
+    in property <bool> cu-tem: false;
+    in property <string> cu-status;
+    in-out property <int> origem-nova: 0;
+    in property <[CorSugestao]> sugestoes;
+    // largura das colunas A fazer e Fazendo (Feito fica com o resto)
+    in-out property <float> k0: 0.34;
+    in-out property <float> k1: 0.33;
+    callback larguras(float, float);
+    callback adicionar(string, int);
+    callback abrir(TarefaUi);
+    callback mover(TarefaUi, int);
+    callback renomear(TarefaUi, string);
+    callback cor(TarefaUi, string);
+    callback tags(TarefaUi, string);
+    callback apagar(TarefaUi);
+    callback virar-nota(TarefaUi);
+    callback navegador(TarefaUi);
+    callback limpar-feitas();
+    // arrastando: tarefa e coluna embaixo do mouse
+    property <int> alvo: -1;
+    property <TarefaUi> menu-t;
+    property <length> menu-x;
+    property <length> menu-y;
+    // seções recolhidas da lista (Feito começa fechada)
+    property <bool> rec0: false;
+    property <bool> rec1: false;
+    property <bool> rec2: true;
+    min-width: Tam.t256;
+
+    function abrir-menu(t: TarefaUi, ax: length, ay: length) {
+        root.menu-t = t;
+        root.menu-x = min(ax - root.absolute-position.x, root.width - Tam.t256 - Tam.t32);
+        root.menu-y = ay - root.absolute-position.y;
+        menu.show();
+    }
+    // coluna embaixo do mouse, pela posição dentro do kanban
+    function coluna-em(rel: length, total: length) -> int {
+        rel < total * root.k0 ? 0 : rel < total * (root.k0 + root.k1) ? 1 : 2
+    }
+    function soltar(t: TarefaUi) {
+        if (root.alvo >= 0 && root.alvo != t.coluna) { root.mover(t, root.alvo); }
+        root.alvo = -1;
+    }
+
+    VerticalLayout {
+        spacing: Esp.p2;
+        Linha {
+            Campo {
+                horizontal-stretch: 1;
+                placeholder-text: root.origem-nova == 1 ? @tr("ui" => "Nova tarefa no ClickUp e Enter") : @tr("ui" => "Nova tarefa e Enter");
+                accepted(v) => { root.adicionar(v, root.origem-nova); self.text = ""; }
+            }
+            if root.cu-tem: Botao {
+                texto: root.origem-nova == 1 ? "ClickUp" : @tr("ui" => "Local");
+                cor: root.origem-nova == 1 ? Tema.botao-ok : Tema.botao;
+                clicado => { root.origem-nova = 1 - root.origem-nova; }
+            }
+        }
+        if root.cu-status != "": Rotulo { text: root.cu-status; height: Tam.t16; overflow: elide; }
+
+        // ---- A1: kanban
+        if root.modo == 0: kanban := HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+            ColunaKanban {
+                width: (kanban.width - Esp.p2 * 2) * root.k0;
+                titulo: @tr("ui" => "A fazer");
+                itens: root.col0;
+                alvo: root.alvo == 0;
+                indice: 0;
+                abrir(t) => { root.abrir(t); }
+                menu(t, x, y) => { root.abrir-menu(t, x, y); }
+                arrastou(t, x) => { root.alvo = root.coluna-em(x - kanban.absolute-position.x, kanban.width); }
+                soltou(t) => { root.soltar(t); }
+            }
+            Divisor {
+                arrastou(x) => { root.k0 = clamp((x - kanban.absolute-position.x) / max(1px, kanban.width), 0.15, 1 - root.k1 - 0.15); }
+                soltou => { root.larguras(root.k0, root.k1); }
+            }
+            ColunaKanban {
+                width: (kanban.width - Esp.p2 * 2) * root.k1;
+                titulo: @tr("ui" => "Fazendo");
+                itens: root.col1;
+                alvo: root.alvo == 1;
+                indice: 1;
+                abrir(t) => { root.abrir(t); }
+                menu(t, x, y) => { root.abrir-menu(t, x, y); }
+                arrastou(t, x) => { root.alvo = root.coluna-em(x - kanban.absolute-position.x, kanban.width); }
+                soltou(t) => { root.soltar(t); }
+            }
+            Divisor {
+                arrastou(x) => { root.k1 = clamp((x - kanban.absolute-position.x) / max(1px, kanban.width) - root.k0, 0.15, 1 - root.k0 - 0.15); }
+                soltou => { root.larguras(root.k0, root.k1); }
+            }
+            ColunaKanban {
+                horizontal-stretch: 1;
+                titulo: @tr("ui" => "Feito");
+                itens: root.col2;
+                alvo: root.alvo == 2;
+                indice: 2;
+                abrir(t) => { root.abrir(t); }
+                menu(t, x, y) => { root.abrir-menu(t, x, y); }
+                arrastou(t, x) => { root.alvo = root.coluna-em(x - kanban.absolute-position.x, kanban.width); }
+                soltou(t) => { root.soltar(t); }
+            }
+        }
+
+        // ---- A2: lista agrupada (Fazendo, A fazer, Feito)
+        if root.modo == 1: Flickable {
+            vertical-stretch: 1;
+            content-height: grupos.preferred-height;
+            grupos := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                spacing: Esp.p1;
+                for c in [1, 0, 2]: VerticalLayout {
+                    spacing: Esp.p1;
+                    Rectangle {
+                        height: Tam.t16 + Esp.p1;
+                        background: root.alvo == c ? Tema.destaque.transparentize(85%) : transparent;
+                        border-radius: Tam.raio;
+                        Text {
+                            x: Esp.p1;
+                            text: ((c == 0 ? root.rec0 : c == 1 ? root.rec1 : root.rec2) ? "▸ " : "▾ ") + (c == 0 ? @tr("ui" => "A fazer") : c == 1 ? @tr("ui" => "Fazendo") : @tr("ui" => "Feito")) + " · " + (c == 0 ? root.col0.length : c == 1 ? root.col1.length : root.col2.length);
+                            color: Tema.fraco;
+                            font-size: Fonte.pequena;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => {
+                            if (c == 0) { root.rec0 = !root.rec0; }
+                            if (c == 1) { root.rec1 = !root.rec1; }
+                            if (c == 2) { root.rec2 = !root.rec2; }
+                        } }
+                    }
+                    if !(c == 0 ? root.rec0 : c == 1 ? root.rec1 : root.rec2): VerticalLayout {
+                        for t in (c == 0 ? root.col0 : c == 1 ? root.col1 : root.col2): LinhaTarefa {
+                            t: t;
+                            abrir => { root.abrir(t); }
+                            menu(x, y) => { root.abrir-menu(t, x, y); }
+                            marcar(v) => { root.mover(t, v ? 2 : 0); }
+                            arrastou(x) => { }
+                            soltou => { }
+                        }
+                    }
+                }
+            }
+        }
+        if root.col2.length > 0: Linha {
+            Botao { texto: @tr("ui" => "Limpar concluídas (locais)"); clicado => { root.limpar-feitas(); } }
+        }
+    }
+
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: Tam.t256 + Tam.t32;
+        close-policy: close-on-click-outside;
+        Flutuante {
+            VerticalLayout {
+                padding: Esp.p2;
+                spacing: Esp.p2;
+                if root.menu-t.origem == 0: Campo {
+                    text: root.menu-t.texto;
+                    accepted(v) => { root.renomear(root.menu-t, v); menu.close(); }
+                }
+                if root.menu-t.origem == 0: Rotulo { text: @tr("ui" => "cor (sugestões que combinam com o tema)"); height: Tam.t16; }
+                if root.menu-t.origem == 0: HorizontalLayout {
+                    spacing: Esp.p1;
+                    alignment: start;
+                    Rectangle {
+                        width: Tam.t16; height: Tam.t16; border-radius: Tam.raio;
+                        background: Tema.realce;
+                        border-width: root.menu-t.cor-hex == "" ? Tam.traco : Tam.borda;
+                        border-color: root.menu-t.cor-hex == "" ? Tema.destaque : Tema.borda;
+                        Text { text: "×"; color: Tema.fraco; font-size: Fonte.pequena; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.cor(root.menu-t, ""); menu.close(); } }
+                    }
+                    for s in root.sugestoes: Rectangle {
+                        width: Tam.t16; height: Tam.t16; border-radius: Tam.raio;
+                        background: s.fundo;
+                        border-width: root.menu-t.cor-hex == s.hex ? Tam.traco : Tam.borda;
+                        border-color: root.menu-t.cor-hex == s.hex ? Tema.destaque : Tema.borda;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.cor(root.menu-t, s.hex); menu.close(); } }
+                    }
+                }
+                if root.menu-t.origem == 0: Campo {
+                    placeholder-text: @tr("ui" => "outra cor: #RRGGBB e Enter");
+                    text: root.menu-t.cor-hex == "" ? "" : "#" + root.menu-t.cor-hex;
+                    accepted(v) => { root.cor(root.menu-t, v); menu.close(); }
+                }
+                if root.menu-t.origem == 0: Campo {
+                    placeholder-text: @tr("ui" => "tags separadas por vírgula e Enter");
+                    text: root.menu-t.tags-texto;
+                    accepted(v) => { root.tags(root.menu-t, v); menu.close(); }
+                }
+                Linha {
+                    for nome[c] in [@tr("ui" => "A fazer"), @tr("ui" => "Fazendo"), @tr("ui" => "Feito")]: Botao {
+                        texto: nome;
+                        cor: root.menu-t.coluna == c ? Tema.botao-ok : Tema.botao;
+                        clicado => { root.mover(root.menu-t, c); menu.close(); }
+                    }
+                }
+                Linha {
+                    if root.menu-t.origem == 1: Botao { texto: @tr("ui" => "Detalhes"); clicado => { root.abrir(root.menu-t); menu.close(); } }
+                    if root.menu-t.origem == 1: Botao { texto: @tr("ui" => "Abrir no navegador"); clicado => { root.navegador(root.menu-t); menu.close(); } }
+                    Botao { texto: @tr("ui" => "Virar post-it"); clicado => { root.virar-nota(root.menu-t); menu.close(); } }
+                    if root.menu-t.origem == 0: Botao { texto: @tr("ui" => "Apagar"); clicado => { root.apagar(root.menu-t); menu.close(); } }
+                }
             }
         }
     }
@@ -909,17 +1443,160 @@ export component Painel inherits Window {
     callback cfg-saida(int);
     callback cfg-wsl(int);
     callback cfg-iniciar-windows-mudou(bool);
+    // atualização pelo próprio app (releases do GitHub)
+    in property <string> atu-versao;
+    in property <string> atu-texto;
+    in property <bool> atu-disponivel: false;
+    in property <string> atu-nova;
+    in property <string> atu-pagina;
+    in property <bool> atu-ocupado: false;
+    in-out property <bool> cfg-atu-procurar: true;
+    callback cfg-atu-procurar-mudou(bool);
+    callback atu-procurar();
+    callback atu-instalar();
     callback cfg-restaurar-layout();
     callback cfg-abrir-pasta();
-    // componentes ligados: 0..6 barra lateral (CPU, GPU, Memória, WSL, RAM por app, Switch,
-    // Periféricos), 7..10 lousa (Spotify, Jogos, Post-its, Git)
-    in property <[bool]> comp-ligado: [true, true, true, true, true, true, true, true, true, true, true];
+    // componentes ligados: 0..9 barra lateral (CPU, GPU, Memória, WSL, RAM por app, Switch,
+    // Periféricos, Foco, Jogo, Rede), 10..14 lousa (Spotify, Jogos, Post-its, Git, Tarefas)
+    in property <[bool]> comp-ligado: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
     in-out property <bool> comp-reiniciar: false;
     callback comp-mudou(int, bool);
     callback reiniciar();
+
+    // ---- rede
+    in property <string> rede-baixando: "—";
+    in property <string> rede-enviando: "—";
+    in property <string> rede-curto: "—";
+    in property <string> rede-latencia: "—";
+    in property <bool> rede-online: true;
+    in property <int> rede-quedas-hoje: 0;
+    in property <[string]> rede-quedas;
+    in property <string> rede-graf-down;
+    in property <string> rede-graf-up;
+
+    // ---- foco (pomodoro): fase 1 foco, 2 pausa, 3 pausa longa
+    in property <string> foco-texto: "25:00";
+    in property <int> foco-fase: 1;
+    in property <bool> foco-rodando: false;
+    in property <bool> foco-ativo: false;
+    in property <int> foco-ciclos: 0;
+    in property <float> foco-progresso: 0;
+    in-out property <int> foco-trab-idx: 2;
+    in-out property <int> foco-pausa-idx: 1;
+    in-out property <int> foco-longa-idx: 1;
+    in-out property <bool> foco-usar-rgb: true;
+    in-out property <string> foco-cor: "FF6A00";
+    in-out property <bool> foco-som: true;
+    property <[int]> op-trab: [15, 20, 25, 30, 45, 50, 60];
+    property <[int]> op-pausa: [3, 5, 10, 15];
+    property <[int]> op-longa: [10, 15, 20, 30];
+    callback foco-play();
+    callback foco-pular();
+    callback foco-zerar();
+    callback foco-ajustar(int, int, int, bool, string, bool);
+    function salvar-foco() {
+        root.foco-ajustar(root.op-trab[root.foco-trab-idx], root.op-pausa[root.foco-pausa-idx], root.op-longa[root.foco-longa-idx], root.foco-usar-rgb, root.foco-cor, root.foco-som);
+    }
+    pure function nome-fase(f: int) -> string {
+        f == 2 ? @tr("ui" => "pausa") : f == 3 ? @tr("ui" => "pausa longa") : @tr("ui" => "foco")
+    }
+    pure function cor-fase(f: int) -> color {
+        f == 2 || f == 3 ? Tema.azul : Tema.foco
+    }
+
+    // ---- modo jogo
+    in property <string> jogo-nome;
+    in property <string> jogo-tempo: "—";
+    in property <string> jogo-fechados: "—";
+    in property <[AppJogo]> jogo-apps;
+    callback jogo-marcar(int, bool);
+
+    // ---- tarefas e notas
+    in property <[TarefaUi]> tarefas-col0;
+    in property <[TarefaUi]> tarefas-col1;
+    in property <[TarefaUi]> tarefas-col2;
+    in property <string> tarefas-resumo;
+    // 0 = kanban (A1), 1 = lista agrupada (A2)
+    in-out property <int> tarefas-modo: 0;
+    // quanto do card fica com as tarefas (o resto é a lousa de post-its)
+    in-out property <float> tarefas-fracao: 0.58;
+    in property <[CorSugestao]> sugestoes-cor;
+    callback tarefa-adicionar(string, int);
+    callback tarefa-abrir(TarefaUi);
+    callback tarefa-mover(TarefaUi, int);
+    callback tarefa-renomear(TarefaUi, string);
+    callback tarefa-cor(TarefaUi, string);
+    callback tarefa-tags(TarefaUi, string);
+    callback tarefa-apagar(TarefaUi);
+    callback tarefa-virar-nota(TarefaUi);
+    callback tarefa-navegador(TarefaUi);
+    callback tarefas-limpar();
+    callback tarefas-fracao-mudou(float);
+    callback cfg-tarefas-modo(int);
+
+    // ---- ClickUp
+    in property <bool> cu-tem: false;
+    in property <string> cu-status;
+    in property <[string]> cu-listas;
+    in-out property <int> cu-lista-idx: -1;
+    callback cfg-cu-lista(int);
+    callback cfg-clickup-token(string);
+    in-out property <bool> cu-aberto: false;
+    in property <CuDetalhe> cu-det;
+    callback cu-status-escolhido(string, int);
+    callback cu-prioridade(string, int);
+    callback cu-comentar(string, string);
+    callback cu-marcar(string, string, string, bool);
+    callback cu-abrir-tarefa(string);
+    // largura da descrição na janela da tarefa (o resto é campos e comentários)
+    in-out property <float> cu-div: 0.6;
+    callback cu-div-mudou(float);
+    in property <string> cu-aviso;
+    // anexos e imagens: ver aqui, abrir no navegador, baixar
+    callback cu-anexo-ver(AnexoUi);
+    callback cu-anexo-navegador(AnexoUi);
+    callback cu-anexo-baixar(AnexoUi);
+    in-out property <bool> cu-img-aberto: false;
+    in property <image> cu-img;
+    in property <AnexoUi> cu-img-anexo;
+    in property <string> cu-img-status;
+    property <AnexoUi> anexo-menu;
+    property <length> anexo-x;
+    property <length> anexo-y;
+    function menu-anexo(a: AnexoUi, x: length, y: length) {
+        root.anexo-menu = a;
+        root.anexo-x = min(x, root.width - Tam.t192 - Esp.p3);
+        root.anexo-y = min(y, root.height - Tam.controle * 3 - Esp.p3);
+        pop-anexo.show();
+    }
+    function abrir-anexo(a: AnexoUi) {
+        if (a.imagem) { root.cu-anexo-ver(a); } else { root.cu-anexo-navegador(a); }
+    }
+    // colunas do kanban
+    in-out property <float> tarefas-k0: 0.34;
+    in-out property <float> tarefas-k1: 0.33;
+    callback tarefas-colunas-mudou(float, float);
+
+    // ---- GitHub
+    in property <[GhItem]> gh-itens;
+    in property <string> gh-status;
+    in property <int> gh-revisoes: 0;
+    in-out property <int> git-aba: 0;
+    in property <bool> cfg-github-tem: false;
+    callback abrir-link(string);
+    callback cfg-github-token(string);
     // idioma: 0 automático (o do Windows), 1 português, 2 inglês
     in-out property <int> cfg-idioma-idx: 0;
     callback cfg-idioma(int);
+    // grade da lousa: 0 = 16 × 10, 1 = 24 × 15, 2 = 32 × 20
+    in-out property <int> cfg-grade-idx: 1;
+    callback cfg-grade(int);
+    // tema: 0 escuro, 1 claro, 2 verde, 3 rosa
+    in-out property <int> cfg-tema-idx: 0;
+    callback cfg-tema(int);
+    // chamado pelo Rust depois de trocar as cores: os widgets do Slint acompanham claro/escuro
+    callback tema-mudou();
+    tema-mudou => { Palette.color-scheme = Tema.claro ? ColorScheme.light : ColorScheme.dark; }
     // app próprio do Spotify (Client ID do developer.spotify.com)
     in property <bool> sp-web-ligado;
     in-out property <string> sp-web-id;
@@ -1041,8 +1718,17 @@ export component Painel inherits Window {
 
     // ---------- Lousa ----------
     in property <[Caixa]> caixas;
-    in property <int> lousa-colunas: 45;
-    in property <int> lousa-linhas: 29;
+    in property <int> lousa-colunas: 24;
+    in property <int> lousa-linhas: 15;
+    // o card cabe onde a sombra está? (azul se sim, vermelho se não)
+    pure callback caixa-cabe(int, Caixa) -> bool;
+    property <bool> fantasma-ok: true;
+    // mínimo de cada card em quadrados (largura, altura), na ordem dos blocos; muda com a janela
+    out property <[int]> minimos-lousa: [
+        bloco-spotify.min-w, bloco-spotify.min-h, bloco-jogos.min-w, bloco-jogos.min-h,
+        bloco-notas.min-w, bloco-notas.min-h, bloco-git.min-w, bloco-git.min-h];
+    callback minimos-mudaram();
+    changed minimos-lousa => { root.minimos-mudaram(); }
     callback mover-caixa(int, int, int);
     callback redimensionar-caixa(int, int, int);
     // células da grade: a lousa sempre ocupa todo o espaço que sobra
@@ -1058,6 +1744,10 @@ export component Painel inherits Window {
     // F11 liga e desliga a tela cheia; Esc sai dela
     foco := FocusScope {
         key-pressed(e) => {
+            if (e.text == Key.Escape && root.cu-aberto) {
+                root.cu-aberto = false;
+                return accept;
+            }
             if (e.text == Key.Escape && (root.detalhe >= 0 || root.perifericos-aberto)) {
                 root.fechar-detalhe();
                 root.perifericos-aberto = false;
@@ -1096,6 +1786,15 @@ export component Painel inherits Window {
                     commands: "M 10.5 8 A 2.5 2.5 0 1 1 5.5 8 A 2.5 2.5 0 1 1 10.5 8 M 8 1.5 L 8 3.5 M 8 12.5 L 8 14.5 M 1.5 8 L 3.5 8 M 12.5 8 L 14.5 8 M 3.4 3.4 L 4.8 4.8 M 11.2 11.2 L 12.6 12.6 M 3.4 12.6 L 4.8 11.2 M 11.2 4.8 L 12.6 3.4";
                     cor: Tema.fraco;
                 }
+                // versão nova disponível: um ponto verde no canto da engrenagem
+                if root.atu-disponivel: Rectangle {
+                    x: parent.width - self.width;
+                    y: 0;
+                    width: Esp.p2;
+                    height: Esp.p2;
+                    border-radius: self.width / 2;
+                    background: Tema.verde;
+                }
                 janela-cfg := PopupWindow {
                     x: 0;
                     y: Tam.t16 + Esp.p2 + Esp.p1;
@@ -1127,9 +1826,27 @@ export component Painel inherits Window {
                                     selected => { root.cfg-idioma(self.current-index); }
                                 }
                             }
+                            Linha {
+                                Rotulo { text: @tr("ui" => "tema"); width: Tam.t96; }
+                                Seletor {
+                                    width: Tam.t128 + Esp.p4;
+                                    model: [@tr("ui" => "Escuro"), @tr("ui" => "Claro"), @tr("ui" => "Verde"), @tr("ui" => "Rosa")];
+                                    current-index <=> root.cfg-tema-idx;
+                                    selected => { root.cfg-tema(self.current-index); }
+                                }
+                            }
+                            Linha {
+                                Rotulo { text: @tr("ui" => "grade"); width: Tam.t96; }
+                                Seletor {
+                                    width: Tam.t128 + Esp.p4;
+                                    model: [@tr("ui" => "16 × 10 (grande)"), @tr("ui" => "24 × 15 (médio)"), @tr("ui" => "32 × 20 (pequeno)")];
+                                    current-index <=> root.cfg-grade-idx;
+                                    selected => { root.cfg-grade(self.current-index); }
+                                }
+                            }
                             Rotulo { text: @tr("ui" => "COMPONENTES"); height: Tam.t16; }
                             Rotulo { text: @tr("ui" => "Desmarque o que você não usa: some da tela e para de rodar."); wrap: word-wrap; }
-                            for par[j] in [[@tr("ui" => "CPU"), @tr("ui" => "GPU")], [@tr("ui" => "Memória"), @tr("ui" => "WSL")], [@tr("ui" => "RAM por app"), @tr("ui" => "Switch (FTP)")], [@tr("ui" => "Periféricos e RGB"), @tr("ui" => "Spotify")], [@tr("ui" => "Jogos (Steam)"), @tr("ui" => "Post-its")], [@tr("ui" => "Projetos (git)"), ""]]: HorizontalLayout {
+                            for par[j] in [[@tr("ui" => "CPU"), @tr("ui" => "GPU")], [@tr("ui" => "Memória"), @tr("ui" => "WSL")], [@tr("ui" => "RAM por app"), @tr("ui" => "Switch (FTP)")], [@tr("ui" => "Periféricos e RGB"), @tr("ui" => "Foco (Pomodoro)")], [@tr("ui" => "Modo jogo"), @tr("ui" => "Rede")], [@tr("ui" => "Spotify"), @tr("ui" => "Jogos (Steam)")], [@tr("ui" => "Post-its"), @tr("ui" => "Projetos (git)")], [@tr("ui" => "Tarefas"), ""]]: HorizontalLayout {
                                 height: Tam.controle;
                                 spacing: Esp.p2;
                                 CheckBox {
@@ -1149,7 +1866,7 @@ export component Painel inherits Window {
                                 Botao { texto: @tr("ui" => "Reiniciar agora"); cor: Tema.botao-ok; clicado => { root.reiniciar(); } }
                             }
                             Rectangle { height: Tam.borda; background: Tema.borda; }
-                            if root.comp-ligado[7]: VerticalLayout {
+                            if root.comp-ligado[10]: VerticalLayout {
                                 spacing: Esp.p2;
                                 Rotulo { text: @tr("ui" => "SPOTIFY"); height: Tam.t16; }
                                 Linha {
@@ -1191,6 +1908,70 @@ export component Painel inherits Window {
                                     }
                                 }
                                 Rectangle { height: Tam.borda; background: Tema.borda; }
+                            }
+                            if root.comp-ligado[13]: VerticalLayout {
+                                spacing: Esp.p2;
+                                Rotulo { text: @tr("ui" => "GITHUB"); height: Tam.t16; }
+                                Rotulo { text: @tr("ui" => "Token (só leitura) pra ver PRs, revisões pedidas e o CI no card de git."); wrap: word-wrap; }
+                                Linha {
+                                    campo-gh := Campo { width: Tam.t192; input-type: password; placeholder-text: root.cfg-github-tem ? @tr("ui" => "token salvo") : "ghp_…"; }
+                                    Botao { texto: @tr("ui" => "Salvar"); clicado => { root.cfg-github-token(campo-gh.text); campo-gh.text = ""; } }
+                                }
+                                Rectangle { height: Tam.borda; background: Tema.borda; }
+                            }
+                            if root.comp-ligado[14]: VerticalLayout {
+                                spacing: Esp.p2;
+                                Rotulo { text: @tr("ui" => "TAREFAS E CLICKUP"); height: Tam.t16; }
+                                Linha {
+                                    Rotulo { text: @tr("ui" => "jeito"); width: Tam.t96; }
+                                    Seletor {
+                                        width: Tam.t128 + Esp.p4;
+                                        model: [@tr("ui" => "Kanban"), @tr("ui" => "Lista agrupada")];
+                                        current-index <=> root.tarefas-modo;
+                                        selected => { root.cfg-tarefas-modo(self.current-index); }
+                                    }
+                                }
+                                Rotulo { text: @tr("ui" => "Token pessoal do ClickUp (Configurações › Apps no ClickUp) pra ver e mexer nas suas tarefas."); wrap: word-wrap; }
+                                Linha {
+                                    campo-cu := Campo { width: Tam.t192; input-type: password; placeholder-text: root.cu-tem ? @tr("ui" => "token salvo") : "pk_…"; }
+                                    Botao { texto: @tr("ui" => "Salvar"); clicado => { root.cfg-clickup-token(campo-cu.text); campo-cu.text = ""; } }
+                                }
+                                if root.cu-tem && root.cu-listas.length > 0: Linha {
+                                    Rotulo { text: @tr("ui" => "lista nova"); width: Tam.t96; }
+                                    Seletor {
+                                        width: Tam.t192 + Esp.p4;
+                                        model: root.cu-listas;
+                                        current-index <=> root.cu-lista-idx;
+                                        texto: root.cu-lista-idx >= 0 && root.cu-lista-idx < root.cu-listas.length ? root.cu-listas[root.cu-lista-idx] : @tr("ui" => "escolha onde criar");
+                                        selected => { root.cfg-cu-lista(self.current-index); }
+                                    }
+                                }
+                                Rectangle { height: Tam.borda; background: Tema.borda; }
+                            }
+                            if root.comp-ligado[8]: VerticalLayout {
+                                spacing: Esp.p2;
+                                Rotulo { text: @tr("ui" => "MODO JOGO"); height: Tam.t16; }
+                                Linha {
+                                    Botao { texto: @tr("ui" => "Apps fechados no modo jogo…"); clicado => { janela-cfg.close(); root.abrir-detalhe(8); } }
+                                }
+                                Rectangle { height: Tam.borda; background: Tema.borda; }
+                            }
+                            Rotulo { text: @tr("ui" => "ATUALIZAÇÕES"); height: Tam.t16; }
+                            Rotulo { text: @tr("ui" => "Versão {}", root.atu-versao) + (root.atu-texto == "" ? "" : " · " + root.atu-texto); wrap: word-wrap; }
+                            CheckBox {
+                                text: @tr("ui" => "Procurar versão nova sozinho");
+                                checked <=> root.cfg-atu-procurar;
+                                toggled => { root.cfg-atu-procurar-mudou(self.checked); }
+                            }
+                            Linha {
+                                Botao { texto: @tr("ui" => "Procurar agora"); ativo: !root.atu-ocupado; clicado => { root.atu-procurar(); } }
+                                if root.atu-disponivel: Botao {
+                                    texto: @tr("ui" => "Atualizar para {}", root.atu-nova);
+                                    cor: Tema.botao-ok;
+                                    ativo: !root.atu-ocupado;
+                                    clicado => { root.atu-instalar(); }
+                                }
+                                if root.atu-disponivel && root.atu-pagina != "": Botao { texto: @tr("ui" => "Novidades"); clicado => { root.abrir-link(root.atu-pagina); } }
                             }
                             Rotulo { text: @tr("ui" => "JANELA"); height: Tam.t16; }
                             CheckBox {
@@ -1258,7 +2039,7 @@ export component Painel inherits Window {
                         }
                     }
                     if k != 4: LinhaLateral {
-                        rotulo: k == 0 ? @tr("ui" => "CPU") : k == 1 ? @tr("ui" => "GPU") : k == 2 ? @tr("ui" => "MEM") : k == 3 ? @tr("ui" => "WSL") : k == 5 ? @tr("ui" => "SWITCH") : @tr("ui" => "PERIF.");
+                        rotulo: k == 0 ? @tr("ui" => "CPU") : k == 1 ? @tr("ui" => "GPU") : k == 2 ? @tr("ui" => "MEM") : k == 3 ? @tr("ui" => "WSL") : k == 5 ? @tr("ui" => "SWITCH") : k == 7 ? @tr("ui" => "FOCO") : k == 9 ? @tr("ui" => "REDE") : @tr("ui" => "PERIF.");
                         arrastando: root.arr-atual == i;
                         clicado => {
                             if (k == 6) { root.perifericos-aberto = true; } else { root.abrir-detalhe(k); }
@@ -1302,7 +2083,14 @@ export component Painel inherits Window {
                                 }
                             }
                         }
+                        // foco: tempo que falta, na cor da fase
+                        if k == 7: Text { text: root.foco-texto; color: root.foco-ativo ? root.cor-fase(root.foco-fase) : Tema.fraco; font-size: Fonte.normal; font-weight: 700; vertical-alignment: center; }
+                        // rede: online e velocidade
+                        if k == 9: Ponto { cor: root.rede-online ? Tema.verde : Tema.vermelho; }
+                        if k == 9: Text { text: root.rede-curto; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; }
                         if k != 2: Rectangle { }
+                        if k == 7: Rotulo { text: !root.foco-ativo ? @tr("ui" => "parado") : root.foco-rodando ? root.nome-fase(root.foco-fase) : @tr("ui" => "pausado"); }
+                        if k == 9: Rotulo { text: root.rede-latencia; }
                         if k == 0: Rotulo { text: root.cpu-uso; }
                         if k == 1: Rotulo { text: root.gpu-uso; }
                         if k == 3: VerticalLayout {
@@ -1338,19 +2126,23 @@ export component Painel inherits Window {
                 height: root.fantasma.h * root.ch - Esp.p3;
                 border-radius: Tam.raio-card;
                 border-width: Tam.borda;
-                border-color: Tema.azul;
-                background: #58a6ff14;
+                border-color: root.fantasma-ok ? Tema.destaque : Tema.vermelho;
+                background: root.fantasma-ok ? Tema.destaque.transparentize(92%) : Tema.vermelho.transparentize(92%);
             }
 
-            Bloco {
+            bloco-spotify := Bloco {
                 num: 0;
-                visible: root.comp-ligado[7];
+                min-largura: Tam.t384 + Tam.t128;
+                min-altura: Tam.t128 + Tam.t16;
+                visible: root.comp-ligado[10];
                 caixa: root.caixas[0];
                 cw: root.cw;
                 ch: root.ch;
                 mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
                 redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
-                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                previa(c) => { root.fantasma = c; root.fantasma-ok = root.caixa-cabe(self.num, c); root.mostra-fantasma = true; }
+                colunas: root.lousa-colunas;
+                linhas: root.lousa-linhas;
                 titulo: "";
                 livre: true;
                 if !root.sp-logado: VerticalLayout {
@@ -1400,7 +2192,7 @@ export component Painel inherits Window {
                                     Barra {
                                         height: Esp.p1;
                                         fracao: barra-musica.previa >= 0 ? barra-musica.previa : root.sp-fracao;
-                                        cor: pula.has-hover || barra-musica.previa >= 0 ? Tema.verde.brighter(30%) : Tema.verde;
+                                        cor: pula.has-hover || barra-musica.previa >= 0 ? Tema.destaque : Tema.verde;
                                     }
                                 }
                                 pula := TouchArea {
@@ -1497,7 +2289,7 @@ export component Painel inherits Window {
                     Rectangle {
                         x: parent.width - self.width;
                         width: Tam.t32 - Esp.p2;
-                        background: ta.has-hover ? Tema.realce : #1b2028;
+                        background: ta.has-hover ? Tema.realce : Tema.gaveta;
                         border-width: Tam.borda;
                         border-color: Tema.borda;
                         VerticalLayout {
@@ -1518,8 +2310,8 @@ export component Painel inherits Window {
                     Rectangle {
                         x: root.sp-gaveta-aberta ? parent.width * 0.4 : parent.width;
                         width: parent.width * 0.6;
-                        animate x { duration: 250ms; easing: ease-out; }
-                        background: #1b2028;
+                        animate x { duration: Tema.animar ? 250ms : 0ms; easing: ease-out; }
+                        background: Tema.gaveta;
                         border-width: Tam.borda;
                         border-color: Tema.borda;
                         // engole os cliques que não caíram em nada da gaveta
@@ -1580,15 +2372,19 @@ export component Painel inherits Window {
                 }
             }
 
-            Bloco {
+            bloco-jogos := Bloco {
                 num: 1;
-                visible: root.comp-ligado[8];
+                min-largura: Tam.t384;
+                min-altura: Tam.t192;
+                visible: root.comp-ligado[11];
                 caixa: root.caixas[1];
                 cw: root.cw;
                 ch: root.ch;
                 mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
                 redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
-                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                previa(c) => { root.fantasma = c; root.fantasma-ok = root.caixa-cabe(self.num, c); root.mostra-fantasma = true; }
+                colunas: root.lousa-colunas;
+                linhas: root.lousa-linhas;
                 titulo: @tr("ui" => "JOGOS");
                 canto: root.steam-status;
                 if root.jogos.length == 0: Text { text: @tr("ui" => "Nenhum jogo instalado na Steam."); color: Tema.fraco; font-size: Fonte.normal; }
@@ -1638,19 +2434,69 @@ export component Painel inherits Window {
                 }
             }
 
-            Bloco {
+            bloco-notas := Bloco {
                 num: 2;
-                visible: root.comp-ligado[9];
+                // tarefas e lousa lado a lado: precisa de espaço pros dois
+                min-largura: root.comp-ligado[14] && root.comp-ligado[12] ? Tam.t384 + Tam.t256 : Tam.t256;
+                min-altura: Tam.t256;
+                visible: root.comp-ligado[12] || root.comp-ligado[14];
                 caixa: root.caixas[2];
                 cw: root.cw;
                 ch: root.ch;
                 mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
                 redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
-                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
-                // sem título: o card inteiro é a lousa (arraste pela faixa de cima ou pelos pontinhos)
-                titulo: "";
-                notas-quadro := Rectangle {
+                previa(c) => { root.fantasma = c; root.fantasma-ok = root.caixa-cabe(self.num, c); root.mostra-fantasma = true; }
+                colunas: root.lousa-colunas;
+                linhas: root.lousa-linhas;
+                titulo: root.comp-ligado[14] ? @tr("ui" => "TAREFAS E NOTAS") : @tr("ui" => "NOTAS");
+                canto: root.tarefas-resumo;
+                divide := HorizontalLayout {
                     vertical-stretch: 1;
+                    spacing: 0px;
+                    if root.comp-ligado[14]: PainelTarefas {
+                        width: root.comp-ligado[12] ? divide.width * root.tarefas-fracao : divide.width;
+                        modo: root.tarefas-modo;
+                        col0: root.tarefas-col0;
+                        col1: root.tarefas-col1;
+                        col2: root.tarefas-col2;
+                        cu-tem: root.cu-tem;
+                        cu-status: root.cu-status;
+                        sugestoes: root.sugestoes-cor;
+                        k0 <=> root.tarefas-k0;
+                        k1 <=> root.tarefas-k1;
+                        larguras(a, b) => { root.tarefas-colunas-mudou(a, b); }
+                        adicionar(v, o) => { root.tarefa-adicionar(v, o); }
+                        abrir(t) => { root.tarefa-abrir(t); }
+                        mover(t, c) => { root.tarefa-mover(t, c); }
+                        renomear(t, v) => { root.tarefa-renomear(t, v); }
+                        cor(t, v) => { root.tarefa-cor(t, v); }
+                        tags(t, v) => { root.tarefa-tags(t, v); }
+                        apagar(t) => { root.tarefa-apagar(t); }
+                        virar-nota(t) => { root.tarefa-virar-nota(t); }
+                        navegador(t) => { root.tarefa-navegador(t); }
+                        limpar-feitas => { root.tarefas-limpar(); }
+                    }
+                    // divisória: arrastar muda quanto fica pra cada lado
+                    if root.comp-ligado[14] && root.comp-ligado[12]: Rectangle {
+                        width: Esp.p3;
+                        Rectangle {
+                            width: Tam.borda * 2;
+                            height: parent.height - Esp.p4;
+                            background: arrasta-div.has-hover || arrasta-div.pressed ? Tema.destaque : Tema.borda;
+                        }
+                        arrasta-div := TouchArea {
+                            mouse-cursor: ew-resize;
+                            moved => {
+                                root.tarefas-fracao = clamp((self.absolute-position.x + self.mouse-x - divide.absolute-position.x) / max(1px, divide.width), 0.3, 0.75);
+                            }
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.up) { root.tarefas-fracao-mudou(root.tarefas-fracao); }
+                            }
+                        }
+                    }
+                notas-quadro := Rectangle {
+                    visible: root.comp-ligado[12];
+                    horizontal-stretch: 1;
                     clip: true;
                     // dois cliques no vazio criam um post-it ali
                     TouchArea {
@@ -1675,11 +2521,11 @@ export component Painel inherits Window {
                         width: max(Tam.t96, p.w * Escala.k + self.dw);
                         height: max(Tam.t96, p.h * Escala.k + self.dh);
                         z: self.mexendo ? 100000 : p.z;
-                        background: p.cor;
+                        background: Tema.papeis[p.indice-papel];
                         border-radius: Tam.raio;
                         drop-shadow-blur: self.mexendo ? Esp.p3 : Esp.p2;
                         drop-shadow-offset-y: self.mexendo ? Esp.p1 : 0px;
-                        drop-shadow-color: #00000080;
+                        drop-shadow-color: Tema.sombra;
                             // qual paleta da barra está aberta: 0 nenhuma, 1 papel, 2 texto
                             property <int> paleta: 0;
 
@@ -1721,14 +2567,14 @@ export component Painel inherits Window {
                                     Rectangle {
                                         width: Tam.t16;
                                         border-radius: Tam.raio;
-                                        background: tx.has-hover ? #00000030 : transparent;
-                                        Text { text: "×"; color: #1b1b1b; font-size: Fonte.normal; }
+                                        background: tx.has-hover ? Tema.textos[0].transparentize(80%) : transparent;
+                                        Text { text: "×"; color: Tema.textos[0]; font-size: Fonte.normal; }
                                         tx := TouchArea { mouse-cursor: pointer; clicked => { root.postit-apagar(i); } }
                                     }
                                 }
                                 TextInput {
                                     text: p.texto;
-                                    color: p.cor-texto;
+                                    color: Tema.textos[p.indice-texto];
                                     font-size: p.tamanho * Escala.k;
                                     font-weight: p.negrito ? 700 : 400;
                                     font-italic: p.italico;
@@ -1754,7 +2600,7 @@ export component Painel inherits Window {
                                     viewbox-width: 16;
                                     viewbox-height: 16;
                                     commands: "M 14 6 L 6 14 M 14 10 L 10 14";
-                                    stroke: estica.has-hover || nota.mexendo ? #00000090 : #00000040;
+                                    stroke: estica.has-hover || nota.mexendo ? Tema.textos[0].transparentize(30%) : Tema.textos[0].transparentize(70%);
                                     stroke-width: Tam.borda * 1.5;
                                 }
                                 estica := TouchArea {
@@ -1792,7 +2638,7 @@ export component Painel inherits Window {
                                             BotaoBarra {
                                                 ligado: paleta == 1;
                                                 clicado => { paleta = paleta == 1 ? 0 : 1; }
-                                                Rectangle { width: Tam.t16; height: Tam.t16; border-radius: Tam.t8; background: p.cor; border-width: Tam.borda; border-color: Tema.fraco; }
+                                                Rectangle { width: Tam.t16; height: Tam.t16; border-radius: Tam.t8; background: Tema.papeis[p.indice-papel]; border-width: Tam.borda; border-color: Tema.fraco; }
                                             }
                                             VerticalLayout { alignment: center; SeparadorBarra { } }
                                             // tamanho com setas
@@ -1859,7 +2705,7 @@ export component Painel inherits Window {
                                                     alignment: center;
                                                     spacing: 0px;
                                                     Text { text: "A"; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; horizontal-alignment: center; }
-                                                    Rectangle { height: Esp.p1; width: Tam.t16; x: Esp.p2; border-radius: Tam.borda; background: p.cor-texto; }
+                                                    Rectangle { height: Esp.p1; width: Tam.t16; x: Esp.p2; border-radius: Tam.borda; background: Tema.textos[p.indice-texto]; }
                                                 }
                                             }
                                             VerticalLayout { alignment: center; SeparadorBarra { } }
@@ -1879,37 +2725,37 @@ export component Painel inherits Window {
                                             alignment: start;
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #fff475;
+                                                background: Tema.papeis[0];
                                                 border-width: p.indice-papel == 0 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-papel == 0 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-papel == 0 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 0); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #ffb3c7;
+                                                background: Tema.papeis[1];
                                                 border-width: p.indice-papel == 1 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-papel == 1 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-papel == 1 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 1); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #a7f3a1;
+                                                background: Tema.papeis[2];
                                                 border-width: p.indice-papel == 2 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-papel == 2 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-papel == 2 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 2); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #9fd8ff;
+                                                background: Tema.papeis[3];
                                                 border-width: p.indice-papel == 3 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-papel == 3 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-papel == 3 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 3); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #ffcc80;
+                                                background: Tema.papeis[4];
                                                 border-width: p.indice-papel == 4 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-papel == 4 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-papel == 4 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "papel", 4); } }
                                             }
                                         }
@@ -1919,51 +2765,51 @@ export component Painel inherits Window {
                                             alignment: start;
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #1b1b1b;
+                                                background: Tema.textos[0];
                                                 border-width: p.indice-texto == 0 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 0 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 0 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 0); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #4a4a4a;
+                                                background: Tema.textos[1];
                                                 border-width: p.indice-texto == 1 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 1 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 1 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 1); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #ffffff;
+                                                background: Tema.textos[2];
                                                 border-width: p.indice-texto == 2 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 2 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 2 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 2); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #c62828;
+                                                background: Tema.textos[3];
                                                 border-width: p.indice-texto == 3 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 3 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 3 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 3); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #1565c0;
+                                                background: Tema.textos[4];
                                                 border-width: p.indice-texto == 4 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 4 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 4 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 4); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #2e7d32;
+                                                background: Tema.textos[5];
                                                 border-width: p.indice-texto == 5 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 5 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 5 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 5); } }
                                             }
                                             Rectangle {
                                                 width: Tam.t16; height: Tam.t16; border-radius: Tam.t8;
-                                                background: #6a1b9a;
+                                                background: Tema.textos[6];
                                                 border-width: p.indice-texto == 6 ? Tam.traco : Tam.borda;
-                                                border-color: p.indice-texto == 6 ? Tema.azul : Tema.borda;
+                                                border-color: p.indice-texto == 6 ? Tema.destaque : Tema.borda;
                                                 TouchArea { mouse-cursor: pointer; clicked => { root.postit-estilo(i, "cor-texto", 6); } }
                                             }
                                         }
@@ -1972,23 +2818,55 @@ export component Painel inherits Window {
                             }
                         }
                 }
+                }
             }
 
-            Bloco {
+            bloco-git := Bloco {
                 num: 3;
-                visible: root.comp-ligado[10];
+                min-largura: Tam.t320;
+                min-altura: Tam.t192;
+                visible: root.comp-ligado[13];
                 caixa: root.caixas[3];
                 cw: root.cw;
                 ch: root.ch;
                 mover(i, x, y) => { root.mostra-fantasma = false; root.mover-caixa(i, x, y); }
                 redimensionar(i, w, h) => { root.mostra-fantasma = false; root.redimensionar-caixa(i, w, h); }
-                previa(c) => { root.fantasma = c; root.mostra-fantasma = true; }
+                previa(c) => { root.fantasma = c; root.fantasma-ok = root.caixa-cabe(self.num, c); root.mostra-fantasma = true; }
+                colunas: root.lousa-colunas;
+                linhas: root.lousa-linhas;
                 titulo: @tr("ui" => "PROJETOS · GIT");
                 canto: root.repos-status;
                 Linha {
                     Botao { texto: @tr("ui" => "Atualizar"); clicado => { root.atualizar-repos(); } }
+                    Botao { texto: @tr("ui" => "Local"); cor: root.git-aba == 0 ? Tema.botao-ok : Tema.botao; clicado => { root.git-aba = 0; } }
+                    Botao {
+                        texto: root.gh-revisoes > 0 ? @tr("ui" => "GitHub · {} revisões", root.gh-revisoes) : @tr("ui" => "GitHub");
+                        cor: root.git-aba == 1 ? Tema.botao-ok : Tema.botao;
+                        clicado => { root.git-aba = 1; }
+                    }
                 }
-                ListView {
+                if root.git-aba == 1 && root.gh-status != "": Rotulo { text: root.gh-status; height: Tam.t16; }
+                if root.git-aba == 1: ListView {
+                    vertical-stretch: 1;
+                    for g in root.gh-itens: Rectangle {
+                        height: Tam.controle;
+                        background: tg.has-hover ? Tema.realce : transparent;
+                        border-radius: Tam.raio;
+                        HorizontalLayout {
+                            padding-left: Esp.p2;
+                            padding-right: Esp.p2;
+                            spacing: Esp.p2;
+                            Ponto { cor: g.tipo == 0 ? Tema.azul : g.tipo == 2 ? Tema.vermelho : g.tipo == 3 ? Tema.amarelo : Tema.verde; }
+                            Text {
+                                text: (g.tipo == 0 ? @tr("ui" => "revisar: ") : g.tipo == 2 ? @tr("ui" => "CI falhou: ") : g.tipo == 3 ? @tr("ui" => "CI rodando: ") : "") + g.titulo;
+                                color: Tema.texto; font-size: Fonte.normal; vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+                            }
+                            Text { text: g.sub; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; max-width: Tam.t192; }
+                        }
+                        tg := TouchArea { mouse-cursor: pointer; clicked => { root.abrir-link(g.url); } }
+                    }
+                }
+                if root.git-aba == 0: ListView {
                     vertical-stretch: 1;
                     for r in root.repos: Rectangle {
                         height: Tam.controle;
@@ -2001,6 +2879,11 @@ export component Painel inherits Window {
                             spacing: Esp.p2;
                             Ponto { cor: r.erro ? Tema.vermelho : (r.pendentes > 0 || r.frente > 0) ? Tema.amarelo : Tema.verde; }
                             Text { text: r.nome; color: Tema.texto; font-size: Fonte.normal; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            if r.ci > 0: Text {
+                                text: r.ci == 1 ? "CI ✓" : r.ci == 2 ? "CI ✕" : "CI …";
+                                color: r.ci == 1 ? Tema.verde : r.ci == 2 ? Tema.vermelho : Tema.amarelo;
+                                font-size: Fonte.pequena; vertical-alignment: center;
+                            }
                             Text { text: r.branch; color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; max-width: Tam.t128; }
                             Text {
                                 text: (r.pendentes > 0 ? "±" + r.pendentes + " " : "") + (r.frente > 0 ? "↑" + r.frente + " " : "") + (r.atras > 0 ? "↓" + r.atras : "");
@@ -2046,7 +2929,7 @@ export component Painel inherits Window {
     }
             // ===== Periféricos: janela no meio da tela, igual às outras =====
         if root.perifericos-aberto: Rectangle {
-            background: #00000080;
+            background: Tema.sombra;
             TouchArea { clicked => { root.perifericos-aberto = false; } }
         }
         if root.perifericos-aberto: Rectangle {
@@ -2059,7 +2942,7 @@ export component Painel inherits Window {
             border-width: Tam.borda;
             border-color: Tema.borda;
             drop-shadow-blur: Esp.p4;
-            drop-shadow-color: #000000a0;
+            drop-shadow-color: Tema.sombra;
             clip: true;
             // engole os cliques de dentro
             TouchArea { }
@@ -2087,9 +2970,9 @@ export component Painel inherits Window {
                             for l[i] in root.rgb-linhas: Rectangle {
                                 height: Tam.controle;
                                 border-radius: Tam.raio;
-                                background: root.peca-sel == i ? Tema.realce : tl.has-hover ? #1b2028 : transparent;
+                                background: root.peca-sel == i ? Tema.realce : tl.has-hover ? Tema.gaveta : transparent;
                                 border-width: root.peca-sel == i ? Tam.borda : 0px;
-                                border-color: Tema.azul;
+                                border-color: Tema.destaque;
                                 HorizontalLayout {
                                     padding-left: Esp.p2;
                                     padding-right: Esp.p2;
@@ -2114,9 +2997,9 @@ export component Painel inherits Window {
                             Rectangle {
                                 height: Tam.controle;
                                 border-radius: Tam.raio;
-                                background: root.peca-sel == -1 ? Tema.realce : tt.has-hover ? #1b2028 : transparent;
+                                background: root.peca-sel == -1 ? Tema.realce : tt.has-hover ? Tema.gaveta : transparent;
                                 border-width: root.peca-sel == -1 ? Tam.borda : 0px;
-                                border-color: Tema.azul;
+                                border-color: Tema.destaque;
                                 Text { x: Esp.p2; text: @tr("ui" => "Todas as peças"); color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; }
                                 tt := TouchArea { mouse-cursor: pointer; clicked => { root.peca-sel = -1; } }
                             }
@@ -2162,10 +3045,10 @@ export component Painel inherits Window {
                                     width: grade-ef.lc;
                                     height: Tam.controle;
                                     border-radius: Tam.raio;
-                                    background: root.pc-ef == j ? #1f3a5c : tef.has-hover ? Tema.botao.brighter(25%) : Tema.botao;
+                                    background: root.pc-ef == j ? Tema.destaque.transparentize(75%) : tef.has-hover ? Tema.botao-hover : Tema.botao;
                                     Text {
                                         x: Esp.p1; width: parent.width - Esp.p2;
-                                        text: e; color: root.pc-ef == j ? #9fd0ff : Tema.texto; font-size: Fonte.pequena;
+                                        text: e; color: root.pc-ef == j ? Tema.destaque : Tema.texto; font-size: Fonte.pequena;
                                         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                                     }
                                     tef := TouchArea {
@@ -2224,7 +3107,7 @@ export component Painel inherits Window {
                                     spacing: Esp.p1;
                                     if root.macros.length == 0: Rotulo { text: @tr("ui" => "nenhuma macro ainda"); height: Tam.t16; }
                                     for m[k] in root.macros: Linha {
-                                        Text { text: m.atalho; color: Tema.azul; width: Tam.t96; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; }
+                                        Text { text: m.atalho; color: Tema.destaque; width: Tam.t96; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; }
                                         Text { text: m.texto; color: Tema.texto; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                                         Rectangle {
                                             width: Tam.t32;
@@ -2253,9 +3136,263 @@ export component Painel inherits Window {
                     }
             }
         }
+        // ===== Tarefa do ClickUp: tudo o que ela tem no site =====
+        if root.cu-aberto: Rectangle {
+            background: Tema.sombra;
+            TouchArea { clicked => { root.cu-aberto = false; } }
+            Rectangle {
+                width: min(parent.width - Esp.p4, Tam.t384 * 2.6);
+                height: parent.height - Esp.p4 * 2;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: Tema.flutuante;
+                border-radius: Tam.raio-card;
+                border-width: Tam.borda;
+                border-color: Tema.borda;
+                drop-shadow-blur: Esp.p4;
+                drop-shadow-color: Tema.sombra;
+                clip: true;
+                TouchArea { }
+                VerticalLayout {
+                    padding: Esp.p3;
+                    spacing: Esp.p3;
+                    // ---- topo: status, nome, caminho
+                    HorizontalLayout {
+                        spacing: Esp.p2;
+                        VerticalLayout {
+                            alignment: start;
+                            padding-top: Esp.p2;
+                            Rectangle { width: Esp.p3; height: Esp.p3; border-radius: Esp.p1; background: root.cu-det.status-cor; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: Esp.p1;
+                            Text {
+                                text: root.cu-det.carregando && root.cu-det.nome == "" ? @tr("ui" => "carregando…") : root.cu-det.nome;
+                                color: Tema.texto; font-size: Fonte.grande * 0.8; font-weight: 700; wrap: word-wrap;
+                            }
+                            Rotulo { text: root.cu-det.caminho; height: Tam.t16; overflow: elide; }
+                            if root.cu-aviso != "": Text { text: root.cu-aviso; color: Tema.amarelo; font-size: Fonte.pequena; }
+                        }
+                        if root.cu-det.url != "": VerticalLayout {
+                            alignment: start;
+                            Botao { texto: @tr("ui" => "Abrir no ClickUp"); clicado => { root.abrir-link(root.cu-det.url); } }
+                        }
+                        VerticalLayout {
+                            alignment: start;
+                            BotaoBarra {
+                                clicado => { root.cu-aberto = false; }
+                                Icone { x: Esp.p2; y: Esp.p2; commands: "M 4 4 L 12 12 M 12 4 L 4 12"; cor: Tema.fraco; }
+                            }
+                        }
+                    }
+                    if root.cu-det.erro != "": Text { text: root.cu-det.erro; color: Tema.vermelho; font-size: Fonte.pequena; wrap: word-wrap; }
+
+                    // ---- campos principais
+                    HorizontalLayout {
+                        spacing: Esp.p3;
+                        alignment: start;
+                        VerticalLayout {
+                            spacing: Esp.p1;
+                            Rotulo { text: @tr("ui" => "STATUS"); height: Tam.t16; }
+                            Seletor {
+                                width: Tam.t192;
+                                model: root.cu-det.statuses;
+                                current-index: root.cu-det.status-idx;
+                                enabled: root.cu-det.statuses.length > 0;
+                                selected => { root.cu-status-escolhido(root.cu-det.id, self.current-index); }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: Esp.p1;
+                            Rotulo { text: @tr("ui" => "PRIORIDADE"); height: Tam.t16; }
+                            Seletor {
+                                width: Tam.t128;
+                                model: [@tr("ui" => "Sem"), @tr("ui" => "Urgente"), @tr("ui" => "Alta"), @tr("ui" => "Normal"), @tr("ui" => "Baixa")];
+                                current-index: root.cu-det.prioridade;
+                                selected => { root.cu-prioridade(root.cu-det.id, self.current-index); }
+                            }
+                        }
+                        for par in [
+                            { t: @tr("ui" => "PRAZO"), v: root.cu-det.prazo },
+                            { t: @tr("ui" => "INÍCIO"), v: root.cu-det.inicio },
+                            { t: @tr("ui" => "ESTIMADO"), v: root.cu-det.estimado },
+                            { t: @tr("ui" => "GASTO"), v: root.cu-det.gasto },
+                        ]: VerticalLayout {
+                            spacing: Esp.p1;
+                            Rotulo { text: par.t; height: Tam.t16; }
+                            Text { text: par.v == "" ? "—" : par.v; color: Tema.texto; font-size: Fonte.normal; height: Tam.controle; vertical-alignment: center; }
+                        }
+                        VerticalLayout {
+                            spacing: Esp.p1;
+                            horizontal-stretch: 1;
+                            Rotulo { text: @tr("ui" => "RESPONSÁVEIS"); height: Tam.t16; }
+                            Text { text: root.cu-det.responsaveis == "" ? "—" : root.cu-det.responsaveis; color: Tema.texto; font-size: Fonte.normal; height: Tam.controle; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                    if root.cu-det.tags.length > 0 || root.cu-det.ligacoes != "": HorizontalLayout {
+                        spacing: Esp.p2;
+                        LinhaTags { tags: root.cu-det.tags; horizontal-stretch: 1; }
+                        Rotulo { text: root.cu-det.ligacoes; }
+                    }
+                    Rectangle { height: Tam.borda; background: Tema.borda; }
+
+                    // ---- corpo: descrição e listas à esquerda, campos e comentários à direita
+                    corpo-cu := HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: Esp.p2;
+                        Flickable {
+                            width: (corpo-cu.width - Esp.p2 * 3) * root.cu-div;
+                            content-height: esquerda.preferred-height;
+                            esquerda := VerticalLayout {
+                                width: parent.width - Esp.p2;
+                                alignment: start;
+                                spacing: Esp.p2;
+                                Rotulo { text: @tr("ui" => "DESCRIÇÃO"); height: Tam.t16; }
+                                if root.cu-det.descricao.length == 0 && !root.cu-det.carregando: Rotulo { text: @tr("ui" => "Sem descrição."); height: Tam.t16; }
+                                for l in root.cu-det.descricao: VerticalLayout {
+                                    if l.tipo == 8: ItemAnexo {
+                                        a: { nome: l.texto, url: l.url, imagem: true };
+                                        abrir(a) => { root.abrir-anexo(a); }
+                                        menu(a, x, y) => { root.menu-anexo(a, x, y); }
+                                    }
+                                    if l.tipo != 8: Rectangle {
+                                    height: linha-md.preferred-height + (l.tipo == 4 ? Esp.p2 : 0px);
+                                    background: l.tipo == 4 ? Tema.realce : transparent;
+                                    border-radius: Tam.raio;
+                                    linha-md := Text {
+                                        x: l.tipo == 4 || l.tipo == 5 ? Esp.p2 : l.tipo == 3 || l.tipo >= 6 ? Esp.p1 : 0px;
+                                        width: parent.width - self.x - Esp.p1;
+                                        text: (l.tipo == 3 ? "•  " : l.tipo == 6 ? "[x]  " : l.tipo == 7 ? "[  ]  " : l.tipo == 5 ? "│  " : "") + l.texto;
+                                        color: l.tipo == 5 || l.tipo == 4 ? Tema.fraco : Tema.texto;
+                                        font-size: l.tipo == 1 ? Fonte.normal * 1.3 : l.tipo == 2 ? Fonte.normal * 1.12 : Fonte.normal;
+                                        font-weight: l.tipo == 1 || l.tipo == 2 ? 700 : 400;
+                                        font-italic: l.tipo == 5;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                }
+                                for c in root.cu-det.checklists: VerticalLayout {
+                                    spacing: Esp.p1;
+                                    Secao { texto: c.nome; }
+                                    for it in c.itens: CheckBox {
+                                        text: it.nome;
+                                        checked: it.feito;
+                                        toggled => { root.cu-marcar(root.cu-det.id, c.id, it.id, self.checked); }
+                                    }
+                                }
+                                if root.cu-det.subtarefas.length > 0: Secao { texto: @tr("ui" => "SUBTAREFAS"); }
+                                for st in root.cu-det.subtarefas: Rectangle {
+                                    height: Tam.controle;
+                                    border-radius: Tam.raio;
+                                    background: tst.has-hover ? Tema.realce : transparent;
+                                    HorizontalLayout {
+                                        padding-left: Esp.p2;
+                                        padding-right: Esp.p2;
+                                        spacing: Esp.p2;
+                                        Ponto { cor: st.cor; }
+                                        Text { text: st.nome; color: Tema.texto; font-size: Fonte.normal; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        Rotulo { text: st.status; }
+                                    }
+                                    tst := TouchArea { mouse-cursor: pointer; clicked => { root.cu-abrir-tarefa(st.id); } }
+                                }
+                                if root.cu-det.anexos.length > 0: Secao { texto: @tr("ui" => "ANEXOS"); }
+                                for a in root.cu-det.anexos: ItemAnexo {
+                                    a: a;
+                                    abrir(a) => { root.abrir-anexo(a); }
+                                    menu(a, x, y) => { root.menu-anexo(a, x, y); }
+                                }
+                            }
+                        }
+                        Divisor {
+                            arrastou(x) => { root.cu-div = clamp((x - corpo-cu.absolute-position.x) / max(1px, corpo-cu.width), 0.25, 0.8); }
+                            soltou => { root.cu-div-mudou(root.cu-div); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: Esp.p2;
+                            Flickable {
+                                vertical-stretch: 1;
+                                content-height: direita.preferred-height;
+                                direita := VerticalLayout {
+                                    width: parent.width - Esp.p2;
+                                    alignment: start;
+                                    spacing: Esp.p2;
+                                    if root.cu-det.campos.length > 0: Rotulo { text: @tr("ui" => "CAMPOS"); height: Tam.t16; }
+                                    for f in root.cu-det.campos: HorizontalLayout {
+                                        spacing: Esp.p2;
+                                        Text { text: f.nome; color: Tema.fraco; font-size: Fonte.pequena; width: Tam.t128; wrap: word-wrap; }
+                                        Text { text: f.valor; color: Tema.texto; font-size: Fonte.pequena; wrap: word-wrap; horizontal-stretch: 1; }
+                                    }
+                                    Secao { texto: @tr("ui" => "COMENTÁRIOS · ") + root.cu-det.comentarios.length; }
+                                    for cm in root.cu-det.comentarios: VerticalLayout {
+                                        spacing: Esp.p1;
+                                        HorizontalLayout {
+                                            spacing: Esp.p2;
+                                            Text { text: cm.autor; color: Tema.texto; font-size: Fonte.pequena; font-weight: 700; }
+                                            Rotulo { text: cm.quando; }
+                                            Rectangle { }
+                                        }
+                                        Text { text: cm.texto; color: Tema.texto; font-size: Fonte.pequena; wrap: word-wrap; }
+                                        for im in cm.imagens: ItemAnexo {
+                                            a: im;
+                                            abrir(a) => { root.abrir-anexo(a); }
+                                            menu(a, x, y) => { root.menu-anexo(a, x, y); }
+                                        }
+                                    }
+                                }
+                            }
+                            Linha {
+                                campo-com := Campo {
+                                    horizontal-stretch: 1;
+                                    placeholder-text: @tr("ui" => "Escrever um comentário e Enter");
+                                    accepted(v) => { root.cu-comentar(root.cu-det.id, v); self.text = ""; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // ===== Imagem do ClickUp vista aqui dentro =====
+        if root.cu-img-aberto: Rectangle {
+            background: Tema.sombra;
+            TouchArea { clicked => { root.cu-img-aberto = false; } }
+            Rectangle {
+                width: parent.width - Esp.p4 * 2;
+                height: parent.height - Esp.p4 * 2;
+                x: Esp.p4;
+                y: Esp.p4;
+                background: Tema.flutuante;
+                border-radius: Tam.raio-card;
+                border-width: Tam.borda;
+                border-color: Tema.borda;
+                drop-shadow-blur: Esp.p4;
+                drop-shadow-color: Tema.sombra;
+                clip: true;
+                TouchArea { }
+                VerticalLayout {
+                    padding: Esp.p3;
+                    spacing: Esp.p2;
+                    HorizontalLayout {
+                        spacing: Esp.p2;
+                        height: Tam.t32;
+                        Text { text: root.cu-img-anexo.nome; color: Tema.texto; font-size: Fonte.normal; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        Botao { texto: @tr("ui" => "Baixar"); clicado => { root.cu-anexo-baixar(root.cu-img-anexo); } }
+                        Botao { texto: @tr("ui" => "Abrir no navegador"); clicado => { root.cu-anexo-navegador(root.cu-img-anexo); } }
+                        BotaoBarra {
+                            clicado => { root.cu-img-aberto = false; }
+                            Icone { x: Esp.p2; y: Esp.p2; commands: "M 4 4 L 12 12 M 12 4 L 4 12"; cor: Tema.fraco; }
+                        }
+                    }
+                    if root.cu-img-status != "": Rotulo { text: root.cu-img-status; height: Tam.t16; }
+                    Image { source: root.cu-img; image-fit: contain; vertical-stretch: 1; }
+                }
+            }
+        }
             // ===== Janela de detalhes (CPU, GPU, Memória, WSL, RAM por app, Switch) =====
         if root.detalhe >= 0: Rectangle {
-            background: #00000080;
+            background: Tema.sombra;
             TouchArea { clicked => { root.fechar-detalhe(); } }
             Rectangle {
                 width: min(parent.width - Esp.p4, Tam.t384 * 1.4);
@@ -2267,7 +3404,7 @@ export component Painel inherits Window {
                 border-width: Tam.borda;
                 border-color: Tema.borda;
                 drop-shadow-blur: Esp.p4;
-                drop-shadow-color: #000000a0;
+                drop-shadow-color: Tema.sombra;
                 clip: true;
                 // engole os cliques de dentro
                 TouchArea { }
@@ -2279,11 +3416,11 @@ export component Painel inherits Window {
                         height: Tam.t32;
                         spacing: Esp.p2;
                         Text {
-                            text: root.detalhe == 0 ? @tr("ui" => "CPU") : root.detalhe == 1 ? @tr("ui" => "GPU") : root.detalhe == 2 ? @tr("ui" => "MEMÓRIA") : root.detalhe == 3 ? @tr("ui" => "WSL") : root.detalhe == 4 ? @tr("ui" => "RAM POR APP") : @tr("ui" => "SWITCH");
+                            text: root.detalhe == 0 ? @tr("ui" => "CPU") : root.detalhe == 1 ? @tr("ui" => "GPU") : root.detalhe == 2 ? @tr("ui" => "MEMÓRIA") : root.detalhe == 3 ? @tr("ui" => "WSL") : root.detalhe == 4 ? @tr("ui" => "RAM POR APP") : root.detalhe == 7 ? @tr("ui" => "FOCO") : root.detalhe == 8 ? @tr("ui" => "MODO JOGO") : root.detalhe == 9 ? @tr("ui" => "REDE") : @tr("ui" => "SWITCH");
                             color: Tema.fraco; font-size: Fonte.pequena; font-weight: 700; letter-spacing: 1px; vertical-alignment: center;
                         }
                         Text {
-                            text: root.detalhe == 0 ? root.cpu-nome : root.detalhe == 1 ? root.gpu-nome : root.detalhe == 2 ? @tr("ui" => "Xiby usando ") + root.painel-ram : root.detalhe == 3 ? root.wsl-status : root.detalhe == 4 ? @tr("ui" => "os 8 que mais usam") : @tr("ui" => "FTP ") + root.switch-endereco;
+                            text: root.detalhe == 0 ? root.cpu-nome : root.detalhe == 1 ? root.gpu-nome : root.detalhe == 2 ? @tr("ui" => "Xiby usando ") + root.painel-ram : root.detalhe == 3 ? root.wsl-status : root.detalhe == 4 ? @tr("ui" => "os 8 que mais usam") : root.detalhe == 7 ? @tr("ui" => "Pomodoro") : root.detalhe == 8 ? (root.jogo-nome != "" ? root.jogo-nome : @tr("ui" => "nenhum jogo aberto")) : root.detalhe == 9 ? (root.rede-online ? @tr("ui" => "online") : @tr("ui" => "sem internet")) : @tr("ui" => "FTP ") + root.switch-endereco;
                             color: Tema.fraco; font-size: Fonte.pequena; vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
                         }
                         if root.detalhe == 3: VerticalLayout {
@@ -2294,6 +3431,77 @@ export component Painel inherits Window {
                             clicado => { root.fechar-detalhe(); }
                             Icone { x: Esp.p2; y: Esp.p2; commands: "M 4 4 L 12 12 M 12 4 L 4 12"; cor: Tema.fraco; }
                         }
+                    }
+
+                    // ---- Foco (pomodoro)
+                    if root.detalhe == 7: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: root.foco-ativo ? root.nome-fase(root.foco-fase) : @tr("ui" => "PRÓXIMO: FOCO"); valor: root.foco-texto; cor: root.foco-ativo ? root.cor-fase(root.foco-fase) : Tema.texto; }
+                        Ladrilho { titulo: @tr("ui" => "FOCOS HOJE"); valor: root.foco-ciclos; }
+                    }
+                    if root.detalhe == 7: Barra { fracao: root.foco-progresso; cor: root.cor-fase(root.foco-fase); }
+                    if root.detalhe == 7: Linha {
+                        Botao { texto: root.foco-rodando ? @tr("ui" => "Pausar") : @tr("ui" => "Começar"); cor: Tema.botao-ok; clicado => { root.foco-play(); } }
+                        Botao { texto: @tr("ui" => "Pular fase"); ativo: root.foco-ativo; clicado => { root.foco-pular(); } }
+                        Botao { texto: @tr("ui" => "Zerar"); clicado => { root.foco-zerar(); } }
+                    }
+                    if root.detalhe == 7: Secao { texto: @tr("ui" => "TEMPOS (MIN)"); }
+                    if root.detalhe == 7: Linha {
+                        Rotulo { text: @tr("ui" => "foco"); }
+                        Seletor { width: Tam.t64 + Esp.p3; model: ["15", "20", "25", "30", "45", "50", "60"]; current-index <=> root.foco-trab-idx; selected => { root.salvar-foco(); } }
+                        Rotulo { text: @tr("ui" => "pausa"); }
+                        Seletor { width: Tam.t64; model: ["3", "5", "10", "15"]; current-index <=> root.foco-pausa-idx; selected => { root.salvar-foco(); } }
+                        Rotulo { text: @tr("ui" => "longa (a cada 4)"); }
+                        Seletor { width: Tam.t64; model: ["10", "15", "20", "30"]; current-index <=> root.foco-longa-idx; selected => { root.salvar-foco(); } }
+                    }
+                    if root.detalhe == 7: Linha {
+                        CheckBox { text: @tr("ui" => "RGB nesta cor durante o foco"); checked <=> root.foco-usar-rgb; toggled => { root.salvar-foco(); } }
+                        Campo { width: Tam.t96; text <=> root.foco-cor; placeholder-text: "RRGGBB"; accepted => { root.salvar-foco(); } }
+                    }
+                    if root.detalhe == 7: Linha {
+                        CheckBox { text: @tr("ui" => "Som no fim de cada fase"); checked <=> root.foco-som; toggled => { root.salvar-foco(); } }
+                    }
+
+                    // ---- Modo jogo
+                    if root.detalhe == 8: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: @tr("ui" => "JOGANDO HÁ"); valor: root.jogo-nome != "" ? root.jogo-tempo : "—"; cor: Tema.verde; }
+                        Ladrilho { titulo: @tr("ui" => "FECHADOS"); valor: root.jogo-nome != "" ? root.jogo-fechados : "—"; }
+                    }
+                    if root.detalhe == 8: Secao { texto: @tr("ui" => "FECHAR QUANDO UM JOGO DA STEAM ABRIR"); }
+                    if root.detalhe == 8: Rotulo { text: @tr("ui" => "Fecha ao abrir o jogo e reabre quando ele fecha."); height: Tam.t16; }
+                    if root.detalhe == 8 && root.jogo-apps.length == 0: Rotulo { text: @tr("ui" => "lendo…"); height: Tam.t16; }
+                    if root.detalhe == 8: VerticalLayout {
+                        spacing: Esp.p1;
+                        for a[i] in root.jogo-apps: CheckBox {
+                            height: Tam.controle;
+                            text: a.nome;
+                            checked: a.marcado;
+                            toggled => { root.jogo-marcar(i, self.checked); }
+                        }
+                    }
+
+                    // ---- Rede
+                    if root.detalhe == 9: HorizontalLayout {
+                        spacing: Esp.p2;
+                        Ladrilho { titulo: @tr("ui" => "BAIXANDO"); valor: root.rede-baixando; cor: Tema.azul; }
+                        Ladrilho { titulo: @tr("ui" => "ENVIANDO"); valor: root.rede-enviando; cor: Tema.amarelo; }
+                        Ladrilho { titulo: @tr("ui" => "LATÊNCIA"); valor: root.rede-latencia; }
+                        Ladrilho { titulo: @tr("ui" => "QUEDAS HOJE"); valor: root.rede-quedas-hoje; cor: root.rede-quedas-hoje > 0 ? Tema.vermelho : Tema.texto; }
+                    }
+                    if root.detalhe == 9: Grafico { a: root.rede-graf-down; b: root.rede-graf-up; cor-a: Tema.azul; cor-b: Tema.amarelo; }
+                    if root.detalhe == 9: HorizontalLayout {
+                        spacing: Esp.p3;
+                        Legenda { cor: Tema.azul; texto: @tr("ui" => "download"); }
+                        Legenda { cor: Tema.amarelo; texto: @tr("ui" => "upload"); }
+                        Rectangle { }
+                        Rotulo { text: @tr("ui" => "5 min"); }
+                    }
+                    if root.detalhe == 9: Secao { texto: @tr("ui" => "QUEDAS"); }
+                    if root.detalhe == 9 && root.rede-quedas.length == 0: Rotulo { text: @tr("ui" => "Nenhuma queda desde que o Xiby abriu."); height: Tam.t16; }
+                    if root.detalhe == 9: VerticalLayout {
+                        spacing: Esp.p1;
+                        for q in root.rede-quedas: Rotulo { text: q; height: Tam.t16; }
                     }
 
                     // ---- CPU
@@ -2460,6 +3668,33 @@ export component Painel inherits Window {
                             Text { text: e.valor; color: e.ok ? Tema.verde : Tema.vermelho; font-size: Fonte.pequena; vertical-alignment: center; }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // menu do botão direito dos anexos e imagens do ClickUp
+    pop-anexo := PopupWindow {
+        x: root.anexo-x;
+        y: root.anexo-y;
+        Flutuante {
+            width: Tam.t192;
+            VerticalLayout {
+                padding: Esp.p1;
+                if root.anexo-menu.imagem: ItemMenu {
+                    texto: @tr("ui" => "Ver aqui");
+                    icone: "M 1 8 Q 8 1 15 8 Q 8 15 1 8 Z M 10 8 A 2 2 0 1 1 6 8 A 2 2 0 1 1 10 8";
+                    clicado => { root.cu-anexo-ver(root.anexo-menu); }
+                }
+                ItemMenu {
+                    texto: @tr("ui" => "Abrir no navegador");
+                    icone: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 12 10 L 12 14 L 2 14 L 2 4 L 6 4";
+                    clicado => { root.cu-anexo-navegador(root.anexo-menu); }
+                }
+                ItemMenu {
+                    texto: @tr("ui" => "Baixar");
+                    icone: "M 8 2 L 8 11 M 4 7 L 8 11 L 12 7 M 2 14 L 14 14";
+                    clicado => { root.cu-anexo-baixar(root.anexo-menu); }
                 }
             }
         }

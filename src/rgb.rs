@@ -130,6 +130,9 @@ pub enum Comando {
     Conectar,
     Ajustar(Ajuste),
     Todas((u8, u8, u8)),
+    /// Cor fixa em todas as peças sem gravar (modo foco); Restaurar volta ao que estava salvo
+    Temporaria((u8, u8, u8)),
+    Restaurar,
 }
 
 pub enum Evento {
@@ -281,6 +284,8 @@ fn laco(rx: Receiver<Comando>, avisar: impl Fn(Evento)) {
         }
         let mut pendentes: Vec<Ajuste> = vec![];
         let mut redetectar = false;
+        // (ajuste, gravar?): a cor temporária do foco não vai pro iluminacao.json
+        let mut temporarios: Vec<Ajuste> = vec![];
         for c in cmds {
             match c {
                 Comando::Conectar => redetectar = true,
@@ -295,6 +300,14 @@ fn laco(rx: Receiver<Comando>, avisar: impl Fn(Evento)) {
                     }
                     pendentes = ajustes.iter().filter(|a| a.peca != Peca::Mouse).copied().collect();
                 }
+                Comando::Temporaria(cor) => {
+                    temporarios = ajustes
+                        .iter()
+                        .filter(|a| a.peca != Peca::Mouse)
+                        .map(|a| Ajuste { efeito: 0, cor, ..*a })
+                        .collect();
+                }
+                Comando::Restaurar => temporarios = ajustes.clone(),
             }
         }
         if redetectar {
@@ -312,6 +325,11 @@ fn laco(rx: Receiver<Comando>, avisar: impl Fn(Evento)) {
         }
         if !pendentes.is_empty() {
             salvar_ajustes(&ajustes);
+        }
+        for a in &temporarios {
+            if let Err(e) = pecas.aplicar(a, false) {
+                erro = format!("{}: {e}", a.peca.nome());
+            }
         }
         let ok = pecas.ok();
         avisar(Evento::Status { pecas_ok: ok, texto: if erro.is_empty() { resumo(ok) } else { erro } });

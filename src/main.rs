@@ -3,17 +3,22 @@
 #[macro_use]
 mod idioma;
 mod atalhos;
+mod atualizacao;
+mod vigia;
 mod bandeja;
+mod clickup;
 mod config;
 mod ene;
 mod git;
 mod gpu_rgb;
 mod hardware;
+mod jogo;
 mod layout;
 mod memoria;
 mod notas;
 mod pawnio;
 mod razer;
+mod rede;
 mod rgb;
 mod saida_som;
 mod sem_admin;
@@ -21,6 +26,8 @@ mod smbus;
 mod spotify;
 mod steam;
 mod switch;
+mod tarefas;
+mod tema;
 mod wsl;
 
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
@@ -31,6 +38,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
+use xiby_nucleo::foco::{Estado as EstadoFoco, Fase, Tempos, Tique};
+use xiby_nucleo::texto::{hex_para_rgb, mmss};
 use sysinfo::{MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, CpuRefreshKind, System};
 
 slint::include_modules!();
@@ -80,6 +89,23 @@ fn diagnostico(cfg: &config::Config) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    let args: Vec<String> = std::env::args().collect();
+    let depois = |nome: &str| args.iter().position(|a| a == nome).and_then(|i| args.get(i + 1));
+    if args.iter().any(|a| a == "--version") {
+        atualizacao::imprimir_versao();
+        return Ok(());
+    }
+    // processo vigia de uma atualização (roda a partir do .exe antigo): --vigiar <pid> <exe>
+    if let Some(i) = args.iter().position(|a| a == "--vigiar") {
+        if let (Some(pid), Some(exe)) = (args.get(i + 1).and_then(|p| p.parse().ok()), args.get(i + 2)) {
+            atualizacao::vigiar(pid, std::path::Path::new(exe));
+        }
+        return Ok(());
+    }
+    // versão nova recém-instalada: espera a anterior fechar antes de ocupar o lugar dela
+    if let Some(pid) = depois("--depois-de").and_then(|p| p.parse().ok()) {
+        atualizacao::depois_de(pid);
+    }
     let cfg = config::carregar();
     if std::env::args().any(|a| a == "--diag") {
         diagnostico(&cfg);
@@ -90,8 +116,13 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let ui = Painel::new()?;
+    // a interface bate a cada segundo; se parar de bater por 20 s, a vigia reabre o app
+    BATIDA.with(|t| t.start(slint::TimerMode::Repeated, Duration::from_secs(1), vigia::bater));
+    vigia::iniciar(|| MOSTRADA.load(Ordering::Relaxed));
     idioma::aplicar(&cfg.idioma);
     ui.set_cfg_idioma_idx(match cfg.idioma.as_str() { "pt" => 1, "en" => 2, _ => 0 });
+    tema::aplicar(&ui, cfg.tema);
+    ui.set_cfg_tema_idx(cfg.tema.min(tema::TEMAS.len() - 1) as i32);
 
     // Abrir o .exe de novo só traz a janela da cópia que já está rodando
     let w = ui.as_weak();
@@ -136,7 +167,7 @@ fn main() -> Result<(), slint::PlatformError> {
         iniciar_postits(&ui);
     }
     iniciar_bandeja(&ui);
-    iniciar_lousa(&ui);
+    iniciar_lousa(&ui, cfg.grade);
     iniciar_lateral(&ui, &comp);
     let wsl_tx = iniciar_wsl(&ui, &cfg, comp.wsl);
     if comp.jogos {
@@ -147,7 +178,20 @@ fn main() -> Result<(), slint::PlatformError> {
         iniciar_spotify(&ui);
         iniciar_saidas(&ui, cfg.saidas_visiveis.clone());
     }
+    if comp.rede {
+        iniciar_rede(&ui);
+    }
+    if comp.foco {
+        iniciar_foco(&ui, cfg.foco.clone());
+    }
+    if comp.tarefas {
+        iniciar_tarefas(&ui, &cfg);
+    }
+    if comp.jogo {
+        iniciar_jogo(&ui, &cfg);
+    }
     iniciar_config(&ui, cfg.clone(), wsl_tx);
+    iniciar_atualizacao(&ui, cfg.procurar_atualizacoes);
     // tela cheia (F11) fica lembrada em janela.json
     {
         let arq = config::pasta_dados().join("janela.json");
@@ -169,7 +213,9 @@ fn main() -> Result<(), slint::PlatformError> {
 
 // ------------------------------------------------------------------ lousa
 thread_local! {
-    static LOUSA: RefCell<Vec<layout::Cx>> = RefCell::new(layout::carregar());
+    static LOUSA: RefCell<Vec<layout::Cx>> = const { RefCell::new(Vec::new()) };
+    static GRADE: std::cell::Cell<usize> = const { std::cell::Cell::new(layout::GRADE_PADRAO) };
+    static MINIMOS: std::cell::Cell<layout::Minimos> = const { std::cell::Cell::new([(1, 1); layout::TOTAL]) };
     static MODELO_LOUSA: RefCell<Option<Rc<VecModel<Caixa>>>> = const { RefCell::new(None) };
 }
 
@@ -194,22 +240,76 @@ fn aplicar_lousa(ui: &Painel) {
                 }
             }
         });
-        let (colunas, linhas) = layout::extensao(&l);
-        ui.set_lousa_colunas(colunas);
-        ui.set_lousa_linhas(linhas);
+        // grade fixa: o número de quadrados não muda, só o tamanho deles
+        let g = layout::grade(GRADE.with(|g| g.get()));
+        ui.set_lousa_colunas(g.colunas);
+        ui.set_lousa_linhas(g.linhas);
     });
 }
 
-fn iniciar_lousa(ui: &Painel) {
+/// Lê da interface o mínimo de cada card (em quadrados) e faz os cards respeitarem.
+fn garantir_minimos(ui: &Painel) {
+    // janela escondida na bandeja ou ainda sem tamanho: as medidas não valem
+    let t = ui.window().size();
+    if !ui.window().is_visible() || t.width < 400 || t.height < 300 {
+        return;
+    }
+    let g = GRADE.with(|g| g.get());
+    let da_tela: Vec<i32> = ui.get_minimos_lousa().iter().collect();
+    let m = layout::minimos(g, &da_tela);
+    if MINIMOS.with(|c| c.replace(m)) != m {
+        spotify::log(&format!("lousa: mínimos em quadrados {m:?} (tela {da_tela:?})"));
+    }
+    let mudou = LOUSA.with(|l| {
+        let mut l = l.borrow_mut();
+        let mudou = layout::garantir(&mut l, g, &m);
+        if mudou {
+            layout::salvar(&l, g);
+        }
+        mudou
+    });
+    if mudou {
+        aplicar_lousa(ui);
+    }
+}
+
+fn iniciar_lousa(ui: &Painel, grade: usize) {
+    let grade = grade.min(layout::GRADES.len() - 1);
+    GRADE.with(|g| g.set(grade));
+    LOUSA.with(|l| *l.borrow_mut() = layout::carregar(grade));
+    ui.set_cfg_grade_idx(grade as i32);
     aplicar_lousa(ui);
+    ui.on_caixa_cabe(|i, c| {
+        let g = GRADE.with(|g| g.get());
+        let m = MINIMOS.with(|m| m.get());
+        LOUSA.with(|l| layout::cabe(&l.borrow(), i as usize, layout::Cx { x: c.x, y: c.y, w: c.w, h: c.h }, g, &m))
+    });
+    // o mínimo de cada card depende do tamanho da janela: quando muda, os cards crescem se precisar
+    // espera a janela parar de mudar (no início ela ainda não tem tamanho e os mínimos saem absurdos)
+    let w = ui.as_weak();
+    let espera = Rc::new(slint::Timer::default());
+    let agendar = {
+        let espera = espera.clone();
+        move || {
+            let w = w.clone();
+            espera.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(700), move || {
+                if let Some(ui) = w.upgrade() {
+                    garantir_minimos(&ui);
+                }
+            });
+        }
+    };
+    agendar();
+    ui.on_minimos_mudaram(agendar);
     let fraco = ui.as_weak();
     ui.on_mover_caixa(move |i, x, y| {
         let Some(ui) = fraco.upgrade() else { return };
         LOUSA.with(|l| {
             let mut l = l.borrow_mut();
             if (i as usize) < l.len() {
-                layout::mover(&mut l, i as usize, x, y);
-                layout::salvar(&l);
+                let g = GRADE.with(|g| g.get());
+                layout::mover(&mut l, i as usize, x, y, g);
+                layout::salvar(&l, g);
             }
         });
         aplicar_lousa(&ui);
@@ -220,8 +320,10 @@ fn iniciar_lousa(ui: &Painel) {
         LOUSA.with(|l| {
             let mut l = l.borrow_mut();
             if (i as usize) < l.len() {
-                layout::redimensionar(&mut l, i as usize, w, h);
-                layout::salvar(&l);
+                let g = GRADE.with(|g| g.get());
+                let m = MINIMOS.with(|m| m.get());
+                layout::redimensionar(&mut l, i as usize, w, h, g, &m);
+                layout::salvar(&l, g);
             }
         });
         aplicar_lousa(&ui);
@@ -230,18 +332,37 @@ fn iniciar_lousa(ui: &Painel) {
 
 // ------------------------------------------------------------------ bandeja
 static MOSTRADA: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static BATIDA: slint::Timer = slint::Timer::default();
+}
 static PEDIR_GIT: OnceLock<mpsc::Sender<()>> = OnceLock::new();
+static RGB_TX: OnceLock<mpsc::Sender<rgb::Comando>> = OnceLock::new();
+/// os apps que mais usam RAM (nome amigável e executáveis), pra lista do modo jogo
+static TOP_APPS: std::sync::Mutex<Vec<(String, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
 
 fn dica_bandeja(cpu: Option<i32>, gpu: Option<u32>) -> String {
     let f = |v: Option<String>| v.unwrap_or_else(|| "—".into());
     format!("Xiby Shield · CPU {}°C · GPU {}°C", f(cpu.map(|c| c.to_string())), f(gpu.map(|g| g.to_string())))
 }
 
+/// "Efeitos de animação" do Windows (Acessibilidade → Efeitos visuais).
+fn animacoes_do_windows() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+    let mut v: i32 = 1;
+    // falhou: fica como estava (com animação)
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &mut v as *mut i32 as *mut _, 0) };
+    v != 0
+}
+
 fn mostrar(ui: &Painel) {
+    // relido a cada vez que a janela aparece: mudou no Windows, vale na próxima
+    ui.global::<Tema>().set_animar(animacoes_do_windows());
     let _ = ui.show();
     ui.window().set_minimized(false);
     MOSTRADA.store(true, Ordering::Relaxed);
     atalhos::definir_janela_aberta(true);
+    // confere o tamanho mínimo dos cards quando a janela assentar
+    ui.invoke_minimos_mudaram();
     if !bandeja::VISIVEL.swap(true, Ordering::Relaxed) {
         if let Some(tx) = PEDIR_GIT.get() {
             let _ = tx.send(());
@@ -284,8 +405,9 @@ fn iniciar_bandeja(ui: &Painel) {
             bandeja::Acao::Alternar | bandeja::Acao::Abrir => mostrar(&ui),
             bandeja::Acao::Print => atalhos::abrir_recorte(),
             bandeja::Acao::RestaurarLayout => {
-                LOUSA.with(|l| *l.borrow_mut() = layout::restaurar());
+                LOUSA.with(|l| *l.borrow_mut() = layout::restaurar(GRADE.with(|g| g.get())));
                 aplicar_lousa(&ui);
+                garantir_minimos(&ui);
                 mostrar(&ui);
             }
             bandeja::Acao::Sair => {
@@ -314,10 +436,15 @@ fn iniciar_bandeja(ui: &Painel) {
     std::mem::forget(vigia); // vive até o fim do programa
 }
 
+/// Roda `f` na thread da interface. Marca de onde a atualização veio: se a interface travar
+/// ali, a vigia escreve no log o arquivo e a linha.
+#[track_caller]
 fn em_ui(ui: &Weak<Painel>, f: impl FnOnce(Painel) + Send + 'static) {
+    let onde = std::panic::Location::caller();
     let ui = ui.clone();
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(ui) = ui.upgrade() {
+            let _etapa = vigia::entrar(onde);
             f(ui);
         }
     });
@@ -330,7 +457,7 @@ fn arquivo_lateral() -> std::path::PathBuf {
 }
 
 // 0 CPU, 1 GPU, 2 Memória, 3 WSL, 4 RAM por app, 5 Switch, 6 Periféricos
-const PADRAO_LATERAL: [i32; 7] = [0, 1, 2, 6, 4, 3, 5];
+const PADRAO_LATERAL: [i32; 10] = [7, 8, 0, 1, 2, 9, 6, 4, 3, 5];
 
 fn carregar_lateral() -> Vec<i32> {
     let mut v: Vec<i32> = std::fs::read_to_string(arquivo_lateral()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
@@ -340,22 +467,38 @@ fn carregar_lateral() -> Vec<i32> {
     if o == (0..6).collect::<Vec<_>>() {
         let p = v.iter().position(|k| *k == 2).map(|p| p + 1).unwrap_or(v.len());
         v.insert(p, 6);
+        o = (0..7).collect();
+    }
+    if o == (0..7).collect::<Vec<_>>() {
+        // de antes de Foco, Jogo e Rede: Foco e Jogo no topo, Rede logo depois da Memória
+        let p = v.iter().position(|k| *k == 2).map(|p| p + 1).unwrap_or(v.len());
+        v.insert(p, 9);
+        v.insert(0, 8);
+        v.insert(0, 7);
         return v;
     }
-    if o == (0..7).collect::<Vec<_>>() { v } else { PADRAO_LATERAL.to_vec() }
+    if o == (0..10).collect::<Vec<_>>() { v } else { PADRAO_LATERAL.to_vec() }
 }
 
 thread_local! {
     // ordem completa da barra lateral (inclui os desligados) e o que a tela mostra
     static LATERAL: RefCell<Vec<i32>> = RefCell::new(carregar_lateral());
-    static LATERAL_LIGADOS: RefCell<[bool; 7]> = const { RefCell::new([true; 7]) };
+    static LATERAL_LIGADOS: RefCell<[bool; config::LATERAL_COMP]> = const { RefCell::new([true; config::LATERAL_COMP]) };
     static MODELO_LATERAL: RefCell<Option<Rc<VecModel<i32>>>> = const { RefCell::new(None) };
 }
 
 /// Manda pra tela só os itens ligados, na ordem salva.
 fn aplicar_lateral(ui: &Painel) {
     let visiveis: Vec<i32> = LATERAL.with(|l| {
-        LATERAL_LIGADOS.with(|g| l.borrow().iter().copied().filter(|k| g.borrow().get(*k as usize).copied().unwrap_or(true)).collect())
+        LATERAL_LIGADOS.with(|g| {
+            l.borrow()
+                .iter()
+                .copied()
+                .filter(|k| g.borrow().get(*k as usize).copied().unwrap_or(true))
+                // 8 era a linha JOGO, que saiu: o número continua reservado na ordem salva
+                .filter(|k| *k != 8)
+                .collect()
+        })
     });
     MODELO_LATERAL.with(|m| {
         let modelo = Rc::new(VecModel::from(visiveis));
@@ -366,7 +509,7 @@ fn aplicar_lateral(ui: &Painel) {
 
 fn iniciar_lateral(ui: &Painel, comp: &config::Componentes) {
     let l = comp.lista();
-    LATERAL_LIGADOS.with(|g| g.borrow_mut().copy_from_slice(&l[..7]));
+    LATERAL_LIGADOS.with(|g| g.borrow_mut().copy_from_slice(&l[..config::LATERAL_COMP]));
     aplicar_lateral(ui);
     ui.on_lateral_mover(move |de, para| {
         let (de, para) = (de as usize, para as usize);
@@ -392,6 +535,903 @@ fn iniciar_lateral(ui: &Painel, comp: &config::Componentes) {
 }
 
 // ------------------------------------------------------------------ wsl
+// ------------------------------------------------------------------ rede
+fn iniciar_rede(ui: &Painel) {
+    let fraco = ui.as_weak();
+    rede::iniciar(move |e| {
+        em_ui(&fraco, move |ui| {
+            let mb = |b: u64| b as f32 / 1_048_576.0;
+            guardar(7, mb(e.baixando));
+            guardar(8, mb(e.enviando));
+            // os dois gráficos na mesma escala (o maior valor dos 5 min)
+            let teto = min_max(7).map(|m| m.1).unwrap_or(0.0).max(min_max(8).map(|m| m.1).unwrap_or(0.0)).max(1.0);
+            ui.set_rede_graf_down(caminho(7, 0.0, teto));
+            ui.set_rede_graf_up(caminho(8, 0.0, teto));
+            ui.set_rede_baixando(rede::velocidade(e.baixando).into());
+            ui.set_rede_enviando(rede::velocidade(e.enviando).into());
+            ui.set_rede_curto(format!("↓{:.1} ↑{:.1}", mb(e.baixando), mb(e.enviando)).into());
+            ui.set_rede_latencia(e.latencia.map(|ms| format!("{ms} ms")).unwrap_or_else(|| "—".into()).into());
+            ui.set_rede_online(e.online);
+            ui.set_rede_quedas_hoje(e.quedas_hoje as i32);
+            ui.set_rede_quedas(ModelRc::new(VecModel::from(e.quedas.into_iter().map(SharedString::from).collect::<Vec<_>>())));
+        });
+    });
+}
+
+// ------------------------------------------------------------------ atualização
+// A conta (versões, release válida, SHA-256) fica em xiby_nucleo; o download e a troca do
+// .exe em atualizacao.rs. Aqui só a tela.
+static PROCURAR_ATU: AtomicBool = AtomicBool::new(true);
+static ATU_OCUPADO: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static ATU_NOVA: RefCell<Option<xiby_nucleo::versao::Release>> = const { RefCell::new(None) };
+}
+
+fn iniciar_atualizacao(ui: &Painel, procurar: bool) {
+    PROCURAR_ATU.store(procurar, Ordering::Relaxed);
+    ui.set_cfg_atu_procurar(procurar);
+    ui.set_atu_versao(atualizacao::propria().to_string().into());
+    let w = ui.as_weak();
+    ui.on_atu_procurar(move || procurar_atualizacao(&w, true));
+    let w = ui.as_weak();
+    ui.on_atu_instalar(move || instalar_atualizacao(&w));
+    // sozinho: um minuto depois de abrir e depois a cada 6 horas
+    let w = ui.as_weak();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(60));
+        loop {
+            if PROCURAR_ATU.load(Ordering::Relaxed) {
+                procurar_atualizacao(&w, false);
+            }
+            std::thread::sleep(Duration::from_secs(6 * 3600));
+        }
+    });
+}
+
+fn atu_livre(ui: &Painel) {
+    ATU_OCUPADO.store(false, Ordering::Relaxed);
+    ui.set_atu_ocupado(false);
+}
+
+/// `pedido`: o usuário clicou em "Procurar agora" (aí mostra também os erros).
+fn procurar_atualizacao(w: &Weak<Painel>, pedido: bool) {
+    if ATU_OCUPADO.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    if pedido {
+        em_ui(w, |ui| {
+            ui.set_atu_ocupado(true);
+            ui.set_atu_texto(tx!("procurando…", "checking…").into());
+        });
+    }
+    let w = w.clone();
+    std::thread::spawn(move || {
+        let r = atualizacao::procurar();
+        em_ui(&w, move |ui| {
+            atu_livre(&ui);
+            match r {
+                Ok(Some(r)) if r.mais_nova_que(atualizacao::propria()) => {
+                    ui.set_atu_disponivel(true);
+                    ui.set_atu_nova(r.versao.to_string().into());
+                    ui.set_atu_pagina(r.pagina.clone().into());
+                    ui.set_atu_texto(tx!("versão {v} disponível", "version {v} available", v = r.versao).into());
+                    ATU_NOVA.with(|n| *n.borrow_mut() = Some(r));
+                }
+                Ok(_) => {
+                    ui.set_atu_disponivel(false);
+                    ATU_NOVA.with(|n| *n.borrow_mut() = None);
+                    ui.set_atu_texto(tx!("é a mais nova", "up to date").into());
+                }
+                Err(e) if pedido => ui.set_atu_texto(tx!("não deu pra procurar: {e}", "could not check: {e}").into()),
+                // procura automática sem internet: fica quieto e tenta de novo depois
+                Err(_) => {}
+            }
+        });
+    });
+}
+
+fn instalar_atualizacao(w: &Weak<Painel>) {
+    let Some(r) = ATU_NOVA.with(|n| n.borrow().clone()) else { return };
+    if ATU_OCUPADO.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    em_ui(w, |ui| {
+        ui.set_atu_ocupado(true);
+        ui.set_atu_texto(tx!("baixando…", "downloading…").into());
+    });
+    let w = w.clone();
+    std::thread::spawn(move || {
+        let w2 = w.clone();
+        let feito = atualizacao::baixar(&r, move |p| {
+            let p = (p * 100.0).round() as u32;
+            em_ui(&w2, move |ui| ui.set_atu_texto(tx!("baixando {p}%", "downloading {p}%").into()));
+        })
+        .and_then(|b| {
+            em_ui(&w, |ui| ui.set_atu_texto(tx!("conferindo e instalando…", "checking and installing…").into()));
+            atualizacao::instalar(&b, &r)
+        });
+        em_ui(&w, move |ui| match feito {
+            // a versão nova já subiu e espera esta fechar
+            Ok(()) => {
+                ui.set_atu_texto(tx!("abrindo a versão nova…", "opening the new version…").into());
+                let _ = slint::quit_event_loop();
+            }
+            Err(e) => {
+                atu_livre(&ui);
+                ui.set_atu_texto(e.into());
+            }
+        });
+    });
+}
+
+// ------------------------------------------------------------------ foco (pomodoro)
+// a máquina de estados fica em xiby_nucleo::foco; aqui só a tela, o som e o RGB
+thread_local! {
+    static FOCO_CFG: RefCell<config::Foco> = RefCell::new(config::Foco::default());
+    static FOCO: RefCell<EstadoFoco> = const { RefCell::new(EstadoFoco::novo()) };
+    static FOCO_TIMER: slint::Timer = slint::Timer::default();
+}
+
+fn tempos_foco() -> Tempos {
+    FOCO_CFG.with(|c| Tempos::from(&*c.borrow()))
+}
+
+/// Cor de foco no RGB enquanto a fase de trabalho roda; fora dela, volta ao que estava.
+fn rgb_do_foco(trabalhando: bool) {
+    let (usar, cor) = FOCO_CFG.with(|c| (c.borrow().usar_rgb, c.borrow().cor.clone()));
+    if let Some(t) = RGB_TX.get() {
+        if trabalhando && usar {
+            if let Some(c) = hex_para_rgb(&cor) {
+                let _ = t.send(rgb::Comando::Temporaria(c));
+            }
+        } else {
+            let _ = t.send(rgb::Comando::Restaurar);
+        }
+    }
+}
+
+fn aviso_sonoro() {
+    if FOCO_CFG.with(|c| c.borrow().som) {
+        unsafe {
+            windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK);
+        }
+    }
+}
+
+fn mostrar_foco(ui: &Painel) {
+    let t = tempos_foco();
+    FOCO.with(|f| {
+        let f = f.borrow();
+        ui.set_foco_texto(f.texto(&t).into());
+        ui.set_foco_fase(match f.fase_mostrada() {
+            Fase::Trabalho | Fase::Parado => 1,
+            Fase::Pausa => 2,
+            Fase::PausaLonga => 3,
+        });
+        ui.set_foco_rodando(f.rodando);
+        ui.set_foco_ativo(f.fase != Fase::Parado);
+        ui.set_foco_ciclos(f.ciclos as i32);
+        ui.set_foco_progresso(f.progresso());
+    });
+}
+
+/// Aplica um botão do Pomodoro, acerta o RGB e redesenha.
+fn mexer_no_foco(w: &Weak<Painel>, acao: impl FnOnce(&mut EstadoFoco, &Tempos)) {
+    let t = tempos_foco();
+    let trabalhando = FOCO.with(|f| {
+        let mut f = f.borrow_mut();
+        acao(&mut f, &t);
+        f.trabalhando()
+    });
+    rgb_do_foco(trabalhando);
+    if let Some(ui) = w.upgrade() {
+        mostrar_foco(&ui);
+    }
+}
+
+fn iniciar_foco(ui: &Painel, cfg: config::Foco) {
+    FOCO_CFG.with(|c| *c.borrow_mut() = cfg);
+    mostrar_foco(ui);
+    let w = ui.as_weak();
+    ui.on_foco_play(move || mexer_no_foco(&w, |f, t| f.play(t)));
+    let w = ui.as_weak();
+    ui.on_foco_pular(move || mexer_no_foco(&w, |f, t| f.pular(t, false)));
+    let w = ui.as_weak();
+    ui.on_foco_zerar(move || mexer_no_foco(&w, |f, _| f.zerar()));
+    let w = ui.as_weak();
+    FOCO_TIMER.with(|t| {
+        t.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+            let tempos = tempos_foco();
+            let (tique, trabalhando) = FOCO.with(|f| {
+                let mut f = f.borrow_mut();
+                (f.tique(&tempos), f.trabalhando())
+            });
+            if tique == Tique::Terminou {
+                aviso_sonoro();
+                rgb_do_foco(trabalhando);
+            }
+            if tique != Tique::Nada {
+                if let Some(ui) = w.upgrade() {
+                    mostrar_foco(&ui);
+                }
+            }
+        });
+    });
+}
+
+// ------------------------------------------------------------------ tarefas e notas (local + ClickUp)
+thread_local! {
+    static TAREFAS: RefCell<Vec<tarefas::Tarefa>> = const { RefCell::new(Vec::new()) };
+    static TAGS_CORES: RefCell<std::collections::HashMap<String, String>> = RefCell::new(std::collections::HashMap::new());
+    static CU_ITENS: RefCell<Vec<clickup::Item>> = const { RefCell::new(Vec::new()) };
+    static CU_LISTAS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    static CU_LISTA_ID: RefCell<String> = const { RefCell::new(String::new()) };
+    // statuses da tarefa aberta na janela de detalhes (pra o seletor)
+    static CU_DET_STATUS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    // cria um post-it com o texto (registrado pelos post-its)
+    static NOTA_NOVA: RefCell<Option<Rc<dyn Fn(String)>>> = const { RefCell::new(None) };
+}
+
+enum CuCmd {
+    Token(String),
+    Atualizar,
+    Listas,
+    Detalhe(String),
+    Coluna(String, u8),
+    Status(String, String),
+    Prioridade(String, u8),
+    Comentar(String, String),
+    Marcar(String, String, bool),
+    Criar(String, String),
+    Imagem(String),
+    Baixar(String, String),
+}
+
+static CU_TX: OnceLock<mpsc::Sender<CuCmd>> = OnceLock::new();
+
+fn cu_pedir(c: CuCmd) {
+    if let Some(tx) = CU_TX.get() {
+        let _ = tx.send(c);
+    }
+}
+
+/// Abre o link no navegador padrão, como o usuário normal (o Xiby roda como administrador).
+/// Passar o link direto pro explorer falha com alguns caracteres (e ele abre "Documentos"):
+/// um atalho .url funciona com qualquer link.
+fn abrir_url(url: &str) {
+    if !url.starts_with("https://") {
+        return;
+    }
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let arq = std::env::temp_dir().join(format!("xiby-link-{n}.url"));
+    if std::fs::write(&arq, format!("[InternetShortcut]\r\nURL={url}\r\n")).is_ok() {
+        let _ = std::process::Command::new("explorer.exe").arg(&arq).creation_flags(git::SEM_JANELA).spawn();
+        // o atalho só precisa existir até o navegador abrir
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            let _ = std::fs::remove_file(arq);
+        });
+    }
+}
+
+fn anexo_ui(a: &clickup::Anexo) -> AnexoUi {
+    AnexoUi { nome: a.0.clone().into(), url: a.1.clone().into(), imagem: a.2 }
+}
+
+/// Pasta Downloads do usuário, com um nome que ainda não existe lá
+fn destino_download(nome: &str) -> std::path::PathBuf {
+    let pasta = std::env::var_os("USERPROFILE").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Downloads");
+    let limpo: String = nome.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
+    let limpo = if limpo.trim().is_empty() { "anexo".to_string() } else { limpo };
+    let p = std::path::Path::new(&limpo);
+    let (base, ext) = (p.file_stem().and_then(|s| s.to_str()).unwrap_or("anexo").to_string(), p.extension().and_then(|s| s.to_str()).map(|e| format!(".{e}")).unwrap_or_default());
+    let mut c = pasta.join(&limpo);
+    let mut i = 1;
+    while c.exists() {
+        c = pasta.join(format!("{base} ({i}){ext}"));
+        i += 1;
+    }
+    c
+}
+
+fn tag_ui(nome: &str, base: u32) -> TagUi {
+    let (fundo, letra) = tema::tingir(base);
+    TagUi { nome: nome.into(), fundo: tema::cor_de(fundo), letra: tema::cor_de(letra) }
+}
+
+fn mostrar_tarefas(ui: &Painel) {
+    let mut cols: [Vec<TarefaUi>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let agora = clickup::agora_ms();
+    let mut hoje = 0;
+    TAGS_CORES.with(|tc| {
+        let tc = tc.borrow();
+        TAREFAS.with(|t| {
+            for (i, x) in t.borrow().iter().enumerate() {
+                let base = tarefas::ler_hex(&x.cor);
+                let (fundo, _) = base.map(tema::tingir).unwrap_or((0, 0));
+                cols[x.coluna.min(2) as usize].push(TarefaUi {
+                    id: format!("L{i}").into(),
+                    origem: 0,
+                    texto: x.texto.clone().into(),
+                    coluna: x.coluna as i32,
+                    status: SharedString::new(),
+                    tem_cor: base.is_some(),
+                    fundo: tema::cor_de(fundo),
+                    ponto: tema::cor_de(base.unwrap_or(0)),
+                    tags: ModelRc::new(VecModel::from(x.tags.iter().map(|g| tag_ui(g, tema::cor_da_tag(g, &tc))).collect::<Vec<_>>())),
+                    prazo: SharedString::new(),
+                    atrasada: false,
+                    cor_hex: if base.is_some() { x.cor.trim_start_matches('#').to_uppercase().into() } else { SharedString::new() },
+                    tags_texto: x.tags.join(", ").into(),
+                });
+            }
+        });
+    });
+    CU_ITENS.with(|c| {
+        let mut v = c.borrow().clone();
+        // com prazo primeiro, do mais perto pro mais longe
+        v.sort_by_key(|i| i.prazo_ms.unwrap_or(i64::MAX));
+        for it in v {
+            let col = clickup::coluna(&it.tipo);
+            let prazo = it.prazo_ms.map(clickup::prazo_curto).unwrap_or_default();
+            if col != 2 && prazo == tx!("hoje", "today") {
+                hoje += 1;
+            }
+            cols[col as usize].push(TarefaUi {
+                id: it.id.clone().into(),
+                origem: 1,
+                texto: it.nome.clone().into(),
+                coluna: col as i32,
+                status: it.status.clone().into(),
+                tem_cor: false,
+                fundo: tema::cor_de(0),
+                ponto: tema::cor_de(it.status_cor),
+                tags: ModelRc::new(VecModel::from(it.tags.iter().map(|(n, b)| tag_ui(n, *b)).collect::<Vec<_>>())),
+                prazo: prazo.into(),
+                atrasada: col != 2 && it.prazo_ms.is_some_and(|p| p < agora),
+                cor_hex: SharedString::new(),
+                tags_texto: SharedString::new(),
+            });
+        }
+    });
+    let abertas = cols[0].len() + cols[1].len();
+    ui.set_tarefas_resumo(match (abertas, hoje) {
+        (0, _) => SharedString::new(),
+        (a, 0) => tx!("{} abertas", "{} open", a).into(),
+        (a, h) => tx!("{} abertas · {} pra hoje", "{} open · {} due today", a, h).into(),
+    });
+    let [c0, c1, c2] = cols;
+    ui.set_tarefas_col0(ModelRc::new(VecModel::from(c0)));
+    ui.set_tarefas_col1(ModelRc::new(VecModel::from(c1)));
+    ui.set_tarefas_col2(ModelRc::new(VecModel::from(c2)));
+    ui.set_sugestoes_cor(ModelRc::new(VecModel::from(
+        tema::sugestoes(tema::indice())
+            .into_iter()
+            .map(|(b, f, _)| CorSugestao { hex: format!("{b:06X}").into(), fundo: tema::cor_de(f) })
+            .collect::<Vec<_>>(),
+    )));
+}
+
+/// Índice da tarefa local a partir do id ("L3" → 3)
+fn indice_local(t: &TarefaUi) -> Option<usize> {
+    if t.origem != 0 {
+        return None;
+    }
+    t.id.strip_prefix('L').and_then(|s| s.parse().ok())
+}
+
+fn modelo<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(v))
+}
+
+fn detalhe_vazio(nome: &str, carregando: bool, erro: &str) -> CuDetalhe {
+    CuDetalhe {
+        carregando,
+        erro: erro.into(),
+        id: SharedString::new(),
+        nome: nome.into(),
+        caminho: SharedString::new(),
+        url: SharedString::new(),
+        status_cor: tema::cor_de(tema::atual().fraco),
+        statuses: ModelRc::default(),
+        status_idx: -1,
+        prioridade: 0,
+        prazo: SharedString::new(),
+        inicio: SharedString::new(),
+        estimado: SharedString::new(),
+        gasto: SharedString::new(),
+        responsaveis: SharedString::new(),
+        ligacoes: SharedString::new(),
+        tags: ModelRc::default(),
+        descricao: ModelRc::default(),
+        checklists: ModelRc::default(),
+        subtarefas: ModelRc::default(),
+        campos: ModelRc::default(),
+        anexos: ModelRc::default(),
+        comentarios: ModelRc::default(),
+    }
+}
+
+fn mostrar_detalhe(ui: &Painel, d: clickup::Detalhe, statuses: Vec<(String, String, u32)>) {
+    let nomes: Vec<String> = statuses.iter().map(|s| s.0.clone()).collect();
+    let idx = nomes.iter().position(|n| n.eq_ignore_ascii_case(&d.status)).map(|i| i as i32).unwrap_or(-1);
+    CU_DET_STATUS.with(|c| *c.borrow_mut() = nomes.clone());
+    ui.set_cu_det(CuDetalhe {
+        carregando: false,
+        erro: SharedString::new(),
+        id: d.id.into(),
+        nome: d.nome.into(),
+        caminho: d.caminho.into(),
+        url: d.url.into(),
+        status_cor: tema::cor_de(d.status_cor),
+        statuses: modelo(nomes.into_iter().map(SharedString::from).collect()),
+        status_idx: idx,
+        prioridade: d.prioridade as i32,
+        prazo: d.prazo.into(),
+        inicio: d.inicio.into(),
+        estimado: d.estimado.into(),
+        gasto: d.gasto.into(),
+        responsaveis: d.responsaveis.into(),
+        ligacoes: d.ligacoes.into(),
+        tags: modelo(d.tags.iter().map(|(n, b)| tag_ui(n, *b)).collect()),
+        descricao: modelo(d.descricao.into_iter().map(|(tipo, texto, url)| LinhaMd { tipo, texto: texto.into(), url: url.into() }).collect()),
+        checklists: modelo(d
+            .checklists
+            .into_iter()
+            .map(|(id, nome, itens)| ChecklistUi {
+                id: id.into(),
+                nome: nome.into(),
+                itens: modelo(itens.into_iter().map(|(id, nome, feito)| ItemCheck { id: id.into(), nome: nome.into(), feito }).collect()),
+            })
+            .collect()),
+        subtarefas: modelo(d.subtarefas.into_iter().map(|(id, nome, st, cor)| SubUi { id: id.into(), nome: nome.into(), status: st.into(), cor: tema::cor_de(cor) }).collect()),
+        campos: modelo(d.campos.into_iter().map(|(n, v)| CampoUi { nome: n.into(), valor: v.into() }).collect()),
+        anexos: modelo(d.anexos.iter().map(anexo_ui).collect()),
+        comentarios: modelo(
+            d.comentarios
+                .into_iter()
+                .map(|(a, q, t, im)| ComentUi { autor: a.into(), quando: q.into(), texto: t.into(), imagens: modelo(im.iter().map(anexo_ui).collect()) })
+                .collect(),
+        ),
+    });
+}
+
+/// Thread do ClickUp: busca as tarefas a cada 2 minutos e faz o que a interface pedir.
+fn iniciar_clickup(ui: &Painel, token: String) {
+    let (tx, rx) = mpsc::channel::<CuCmd>();
+    let _ = CU_TX.set(tx.clone());
+    let w = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut cu: Option<clickup::Cu> = None;
+        let mut uid: Option<i64> = None;
+        let mut statuses: std::collections::HashMap<String, Vec<(String, String, u32)>> = std::collections::HashMap::new();
+        let mut lista_de: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let aviso = |w: &slint::Weak<Painel>, s: String| {
+            let _ = w.upgrade_in_event_loop(move |ui| ui.set_cu_status(s.into()));
+        };
+        let mut fila: std::collections::VecDeque<CuCmd> = std::collections::VecDeque::new();
+        if !token.trim().is_empty() {
+            fila.push_back(CuCmd::Token(token));
+        }
+        loop {
+            let cmd = match fila.pop_front() {
+                Some(c) => c,
+                None => match rx.recv_timeout(std::time::Duration::from_secs(if cu.is_some() { 120 } else { 3600 })) {
+                    Ok(c) => c,
+                    Err(mpsc::RecvTimeoutError::Timeout) => CuCmd::Atualizar,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                },
+            };
+            match cmd {
+                CuCmd::Token(t) => {
+                    statuses.clear();
+                    uid = None;
+                    if t.trim().is_empty() {
+                        cu = None;
+                        let _ = w.upgrade_in_event_loop(|ui| {
+                            CU_ITENS.with(|c| c.borrow_mut().clear());
+                            ui.set_cu_tem(false);
+                            ui.set_cu_status(SharedString::new());
+                            mostrar_tarefas(&ui);
+                        });
+                    } else {
+                        cu = Some(clickup::Cu::new(&t));
+                        let _ = w.upgrade_in_event_loop(|ui| ui.set_cu_tem(true));
+                        fila.push_back(CuCmd::Atualizar);
+                        fila.push_back(CuCmd::Listas);
+                    }
+                }
+                _ if cu.is_none() => {}
+                CuCmd::Atualizar => {
+                    let c = cu.as_ref().unwrap();
+                    if uid.is_none() {
+                        match c.usuario() {
+                            Ok((id, _)) => uid = Some(id),
+                            Err(e) => {
+                                aviso(&w, format!("ClickUp: {e}"));
+                                continue;
+                            }
+                        }
+                    }
+                    match c.tarefas(uid.unwrap()) {
+                        Ok(v) => {
+                            lista_de = v.iter().map(|i| (i.id.clone(), i.lista.clone())).collect();
+                            let _ = w.upgrade_in_event_loop(move |ui| {
+                                CU_ITENS.with(|c| *c.borrow_mut() = v);
+                                ui.set_cu_status(SharedString::new());
+                                mostrar_tarefas(&ui);
+                            });
+                        }
+                        Err(e) => aviso(&w, format!("ClickUp: {e}")),
+                    }
+                }
+                CuCmd::Listas => match cu.as_ref().unwrap().listas() {
+                    Ok(v) => {
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            let escolhida = CU_LISTA_ID.with(|l| l.borrow().clone());
+                            let idx = v.iter().position(|(id, _)| *id == escolhida).map(|i| i as i32).unwrap_or(-1);
+                            ui.set_cu_listas(ModelRc::new(VecModel::from(v.iter().map(|(_, n)| SharedString::from(n.as_str())).collect::<Vec<_>>())));
+                            ui.set_cu_lista_idx(idx);
+                            CU_LISTAS.with(|l| *l.borrow_mut() = v);
+                        });
+                    }
+                    Err(e) => aviso(&w, format!("ClickUp: {e}")),
+                },
+                CuCmd::Detalhe(id) => {
+                    let c = cu.as_ref().unwrap();
+                    match c.detalhe(&id) {
+                        Ok(d) => {
+                            if !statuses.contains_key(&d.lista) {
+                                if let Ok(s) = c.statuses(&d.lista) {
+                                    statuses.insert(d.lista.clone(), s);
+                                }
+                            }
+                            lista_de.insert(id.clone(), d.lista.clone());
+                            let s = statuses.get(&d.lista).cloned().unwrap_or_default();
+                            let _ = w.upgrade_in_event_loop(move |ui| mostrar_detalhe(&ui, d, s));
+                        }
+                        Err(e) => {
+                            let _ = w.upgrade_in_event_loop(move |ui| ui.set_cu_det(detalhe_vazio("", false, &e)));
+                        }
+                    }
+                }
+                CuCmd::Coluna(id, col) => {
+                    let c = cu.as_ref().unwrap();
+                    let Some(lista) = lista_de.get(&id).cloned() else { continue };
+                    if !statuses.contains_key(&lista) {
+                        if let Ok(s) = c.statuses(&lista) {
+                            statuses.insert(lista.clone(), s);
+                        }
+                    }
+                    let alvo = statuses.get(&lista).and_then(|s| s.iter().find(|(_, tipo, _)| clickup::coluna(tipo) == col)).map(|s| s.0.clone());
+                    match alvo {
+                        Some(nome) => {
+                            if let Err(e) = c.mudar_status(&id, &nome) {
+                                aviso(&w, format!("ClickUp: {e}"));
+                            }
+                        }
+                        None => aviso(&w, tx!("ClickUp: essa lista não tem um status pra essa coluna", "ClickUp: this list has no status for that column")),
+                    }
+                    fila.push_back(CuCmd::Atualizar);
+                }
+                CuCmd::Status(id, nome) => {
+                    if let Err(e) = cu.as_ref().unwrap().mudar_status(&id, &nome) {
+                        aviso(&w, format!("ClickUp: {e}"));
+                    }
+                    fila.push_back(CuCmd::Atualizar);
+                    fila.push_back(CuCmd::Detalhe(id));
+                }
+                CuCmd::Prioridade(id, p) => {
+                    if let Err(e) = cu.as_ref().unwrap().mudar_prioridade(&id, p) {
+                        aviso(&w, format!("ClickUp: {e}"));
+                    }
+                    fila.push_back(CuCmd::Detalhe(id));
+                }
+                CuCmd::Comentar(id, t) => {
+                    if let Err(e) = cu.as_ref().unwrap().comentar(&id, &t) {
+                        aviso(&w, format!("ClickUp: {e}"));
+                    }
+                    fila.push_back(CuCmd::Detalhe(id));
+                }
+                CuCmd::Marcar(cl, item, feito) => {
+                    if let Err(e) = cu.as_ref().unwrap().marcar_item(&cl, &item, feito) {
+                        aviso(&w, format!("ClickUp: {e}"));
+                    }
+                }
+                CuCmd::Imagem(url) => {
+                    let r = cu.as_ref().unwrap().baixar(&url).and_then(|b| image::load_from_memory(&b).map_err(|e| e.to_string()));
+                    match r {
+                        Ok(img) => {
+                            // imagem enorme não precisa de mais que isso na tela (e gasta RAM)
+                            let img = if img.width() > 2400 || img.height() > 2400 { img.thumbnail(2400, 2400) } else { img };
+                            let rgba = img.to_rgba8();
+                            let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(rgba.as_raw(), rgba.width(), rgba.height());
+                            let _ = w.upgrade_in_event_loop(move |ui| {
+                                ui.set_cu_img(slint::Image::from_rgba8(buf));
+                                ui.set_cu_img_status(SharedString::new());
+                            });
+                        }
+                        Err(e) => {
+                            let s = tx!("Não deu pra mostrar aqui ({}). Use Baixar ou Abrir no navegador.", "Can't show it here ({}). Use Download or Open in browser.", e);
+                            let _ = w.upgrade_in_event_loop(move |ui| ui.set_cu_img_status(s.into()));
+                        }
+                    }
+                }
+                CuCmd::Baixar(url, nome) => match cu.as_ref().unwrap().baixar(&url) {
+                    Ok(b) => {
+                        let destino = destino_download(&nome);
+                        let msg = match std::fs::write(&destino, b) {
+                            Ok(_) => {
+                                let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", destino.display())).creation_flags(git::SEM_JANELA).spawn();
+                                tx!("salvo em {}", "saved to {}", destino.display())
+                            }
+                            Err(e) => tx!("não deu pra salvar: {}", "couldn't save: {}", e),
+                        };
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_cu_aviso(msg.clone().into());
+                            ui.set_cu_img_status(msg.into());
+                        });
+                    }
+                    Err(e) => {
+                        let msg = tx!("não deu pra baixar: {}", "couldn't download: {}", e);
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_cu_aviso(msg.clone().into());
+                            ui.set_cu_img_status(msg.into());
+                        });
+                    }
+                },
+                CuCmd::Criar(lista, nome) => {
+                    let c = cu.as_ref().unwrap();
+                    if uid.is_none() {
+                        uid = c.usuario().ok().map(|u| u.0);
+                    }
+                    match c.criar(&lista, &nome, uid.unwrap_or(0)) {
+                        Ok(_) => fila.push_back(CuCmd::Atualizar),
+                        Err(e) => aviso(&w, format!("ClickUp: {e}")),
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn iniciar_tarefas(ui: &Painel, cfg: &config::Config) {
+    TAREFAS.with(|t| *t.borrow_mut() = tarefas::carregar());
+    TAGS_CORES.with(|t| *t.borrow_mut() = tarefas::carregar_tags());
+    CU_LISTA_ID.with(|l| *l.borrow_mut() = cfg.clickup_lista.clone());
+    ui.set_tarefas_modo(cfg.tarefas_modo.min(1) as i32);
+    ui.set_tarefas_fracao(cfg.tarefas_fracao.clamp(0.3, 0.75));
+    let [k0, k1] = cfg.tarefas_colunas;
+    if k0 >= 0.15 && k1 >= 0.15 && k0 + k1 <= 0.85 {
+        ui.set_tarefas_k0(k0);
+        ui.set_tarefas_k1(k1);
+    }
+    ui.set_cu_div(cfg.cu_div.clamp(0.25, 0.8));
+    ui.set_cu_tem(!cfg.clickup_token.trim().is_empty());
+    mostrar_tarefas(ui);
+    iniciar_clickup(ui, cfg.clickup_token.clone());
+
+    let mexer = |ui: &Painel, f: &dyn Fn(&mut Vec<tarefas::Tarefa>)| {
+        TAREFAS.with(|t| {
+            let mut t = t.borrow_mut();
+            f(&mut t);
+            tarefas::salvar(&t);
+        });
+        mostrar_tarefas(ui);
+    };
+    ui.on_abrir_link(|url| abrir_url(url.as_str()));
+    let w = ui.as_weak();
+    ui.on_tarefa_adicionar(move |texto, origem| {
+        let texto = texto.trim().to_string();
+        let Some(ui) = w.upgrade() else { return };
+        if texto.is_empty() {
+            return;
+        }
+        if origem == 1 {
+            let lista = CU_LISTA_ID.with(|l| l.borrow().clone());
+            if lista.is_empty() {
+                ui.set_cu_status(tx!("Escolha nas configurações a lista do ClickUp onde criar tarefas.", "Pick in the settings the ClickUp list to create tasks in.").into());
+            } else {
+                ui.set_cu_status(tx!("criando no ClickUp…", "creating in ClickUp…").into());
+                cu_pedir(CuCmd::Criar(lista, texto));
+            }
+        } else {
+            mexer(&ui, &|t| t.push(tarefas::Tarefa::nova(texto.clone())));
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_tarefa_abrir(move |t| {
+        let Some(ui) = w.upgrade() else { return };
+        if t.origem == 1 {
+            ui.set_cu_det(detalhe_vazio(&t.texto, true, ""));
+            ui.set_cu_aberto(true);
+            cu_pedir(CuCmd::Detalhe(t.id.to_string()));
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_cu_abrir_tarefa(move |id| {
+        if let Some(ui) = w.upgrade() {
+            ui.set_cu_det(detalhe_vazio("", true, ""));
+            cu_pedir(CuCmd::Detalhe(id.to_string()));
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_tarefa_mover(move |t, c| {
+        let Some(ui) = w.upgrade() else { return };
+        let c = c.clamp(0, 2) as u8;
+        if let Some(i) = indice_local(&t) {
+            mexer(&ui, &|v| {
+                if let Some(x) = v.get_mut(i) {
+                    x.coluna = c;
+                }
+            });
+        } else if t.origem == 1 {
+            // já mostra na coluna nova enquanto o ClickUp confirma
+            CU_ITENS.with(|v| {
+                if let Some(x) = v.borrow_mut().iter_mut().find(|x| x.id == t.id.as_str()) {
+                    x.tipo = ["open", "custom", "closed"][c as usize].into();
+                }
+            });
+            mostrar_tarefas(&ui);
+            cu_pedir(CuCmd::Coluna(t.id.to_string(), c));
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_tarefa_renomear(move |t, v| {
+        let (Some(ui), Some(i)) = (w.upgrade(), indice_local(&t)) else { return };
+        let v = v.trim().to_string();
+        if !v.is_empty() {
+            mexer(&ui, &|x| {
+                if let Some(x) = x.get_mut(i) {
+                    x.texto = v.clone();
+                }
+            });
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_tarefa_cor(move |t, v| {
+        let (Some(ui), Some(i)) = (w.upgrade(), indice_local(&t)) else { return };
+        let cor = if v.trim().is_empty() {
+            Some(String::new())
+        } else {
+            tarefas::ler_hex(&v).map(|h| format!("{h:06X}"))
+        };
+        if let Some(cor) = cor {
+            mexer(&ui, &|x| {
+                if let Some(x) = x.get_mut(i) {
+                    x.cor = cor.clone();
+                }
+            });
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_tarefa_tags(move |t, v| {
+        let (Some(ui), Some(i)) = (w.upgrade(), indice_local(&t)) else { return };
+        // "nome=#RRGGBB" escolhe a cor da tag à mão
+        let mut tags = Vec::new();
+        for parte in tarefas::ler_tags(&v) {
+            match parte.split_once('=') {
+                Some((n, h)) if tarefas::ler_hex(h).is_some() => {
+                    let n = n.trim().to_string();
+                    TAGS_CORES.with(|tc| {
+                        let mut tc = tc.borrow_mut();
+                        tc.insert(n.to_lowercase(), format!("{:06X}", tarefas::ler_hex(h).unwrap()));
+                        tarefas::salvar_tags(&tc);
+                    });
+                    tags.push(n);
+                }
+                _ => tags.push(parte),
+            }
+        }
+        mexer(&ui, &|x| {
+            if let Some(x) = x.get_mut(i) {
+                x.tags = tags.clone();
+            }
+        });
+    });
+    let w = ui.as_weak();
+    ui.on_tarefa_apagar(move |t| {
+        let (Some(ui), Some(i)) = (w.upgrade(), indice_local(&t)) else { return };
+        mexer(&ui, &|x| {
+            if i < x.len() {
+                x.remove(i);
+            }
+        });
+    });
+    ui.on_tarefa_virar_nota(|t| {
+        let f = NOTA_NOVA.with(|n| n.borrow().clone());
+        if let Some(f) = f {
+            f(t.texto.to_string());
+        }
+    });
+    ui.on_tarefa_navegador(move |t| {
+        let url = CU_ITENS.with(|c| c.borrow().iter().find(|x| x.id == t.id.as_str()).map(|x| x.url.clone()));
+        if let Some(u) = url {
+            abrir_url(&u);
+        }
+    });
+    let w = ui.as_weak();
+    ui.on_tarefas_limpar(move || {
+        if let Some(ui) = w.upgrade() {
+            mexer(&ui, &|t| t.retain(|x| x.coluna != 2));
+        }
+    });
+    ui.on_cu_status_escolhido(|id, i| {
+        let nome = CU_DET_STATUS.with(|s| s.borrow().get(i.max(0) as usize).cloned());
+        if let Some(n) = nome {
+            cu_pedir(CuCmd::Status(id.to_string(), n));
+        }
+    });
+    ui.on_cu_prioridade(|id, p| cu_pedir(CuCmd::Prioridade(id.to_string(), p.clamp(0, 4) as u8)));
+    ui.on_cu_comentar(|id, t| {
+        let t = t.trim().to_string();
+        if !t.is_empty() {
+            cu_pedir(CuCmd::Comentar(id.to_string(), t));
+        }
+    });
+    ui.on_cu_marcar(|_, cl, item, v| cu_pedir(CuCmd::Marcar(cl.to_string(), item.to_string(), v)));
+    let w = ui.as_weak();
+    ui.on_cu_anexo_ver(move |a| {
+        let Some(ui) = w.upgrade() else { return };
+        ui.set_cu_img(slint::Image::default());
+        ui.set_cu_img_anexo(a.clone());
+        ui.set_cu_img_status(tx!("carregando…", "loading…").into());
+        ui.set_cu_img_aberto(true);
+        cu_pedir(CuCmd::Imagem(a.url.to_string()));
+    });
+    ui.on_cu_anexo_navegador(|a| abrir_url(a.url.as_str()));
+    let w = ui.as_weak();
+    ui.on_cu_anexo_baixar(move |a| {
+        if let Some(ui) = w.upgrade() {
+            ui.set_cu_aviso(tx!("baixando {}…", "downloading {}…", a.nome).into());
+        }
+        cu_pedir(CuCmd::Baixar(a.url.to_string(), a.nome.to_string()));
+    });
+}
+
+// ------------------------------------------------------------------ modo jogo
+static JOGO_FECHAR: OnceLock<std::sync::Arc<std::sync::Mutex<Vec<String>>>> = OnceLock::new();
+
+thread_local! {
+    // candidatos da lista "fechar quando um jogo abrir": nome amigável e executáveis
+    static JOGO_APPS: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Monta a lista de apps que dá pra fechar no modo jogo: os que mais usam RAM agora
+/// e os que já estão marcados (mesmo fechados).
+fn montar_apps_jogo(ui: &Painel) {
+    let marcados = JOGO_FECHAR.get().and_then(|l| l.lock().ok().map(|l| l.clone())).unwrap_or_default();
+    let fora = ["Steam", "WSL", "Xiby Shield", "Explorer", "Defender", "Svchost", "Memory compression", "Dwm", "Sistema"];
+    let mut v: Vec<(String, Vec<String>)> = TOP_APPS
+        .lock()
+        .map(|t| t.iter().filter(|(n, _)| !fora.iter().any(|f| n.eq_ignore_ascii_case(f))).cloned().collect())
+        .unwrap_or_default();
+    for exe in &marcados {
+        if !v.iter().any(|(_, e)| e.contains(exe)) {
+            v.push((nome_app(exe.trim_end_matches(".exe")), vec![exe.clone()]));
+        }
+    }
+    let linhas: Vec<AppJogo> = v
+        .iter()
+        .map(|(n, e)| AppJogo { nome: n.clone().into(), marcado: e.iter().any(|x| marcados.contains(x)) })
+        .collect();
+    JOGO_APPS.with(|j| *j.borrow_mut() = v);
+    ui.set_jogo_apps(ModelRc::new(VecModel::from(linhas)));
+}
+
+fn iniciar_jogo(ui: &Painel, cfg: &config::Config) {
+    let lista = std::sync::Arc::new(std::sync::Mutex::new(cfg.jogo_fechar.clone()));
+    let _ = JOGO_FECHAR.set(lista.clone());
+    let fraco = ui.as_weak();
+    jogo::iniciar(lista, move |e| {
+        em_ui(&fraco, move |ui| {
+            ui.set_jogo_nome(e.nome.into());
+            ui.set_jogo_tempo(if e.minutos < 60 { format!("{} min", e.minutos) } else { format!("{}h{:02}", e.minutos / 60, e.minutos % 60) }.into());
+            ui.set_jogo_fechados(if e.fechados.is_empty() { tx!("nenhum", "none") } else { e.fechados.join(", ") }.into());
+        });
+    });
+}
+
 fn iniciar_wsl(ui: &Painel, cfg: &config::Config, ligado: bool) -> mpsc::Sender<wsl::Comando> {
     let (tx, rx) = mpsc::channel();
     let devolver = tx.clone();
@@ -421,7 +1461,15 @@ fn iniciar_wsl(ui: &Painel, cfg: &config::Config, ligado: bool) -> mpsc::Sender<
             }
         });
     });
-    ui.on_detalhe_mudou(|d| wsl::detalhe_aberto(d == 3));
+    let w = ui.as_weak();
+    ui.on_detalhe_mudou(move |d| {
+        wsl::detalhe_aberto(d == 3);
+        if d == 8 {
+            if let Some(ui) = w.upgrade() {
+                montar_apps_jogo(&ui);
+            }
+        }
+    });
     if !ligado {
         return devolver;
     }
@@ -458,6 +1506,17 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
     let saidas: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
     let wi = WSL_MIN.iter().position(|m| *m == cfg.borrow().wsl_desligar_min).unwrap_or(2);
     ui.set_cfg_wsl_idx(wi as i32);
+    {
+        let c = cfg.borrow();
+        let idx = |op: &[u32], v: u32, padrao: usize| op.iter().position(|x| *x == v).unwrap_or(padrao) as i32;
+        ui.set_foco_trab_idx(idx(&[15, 20, 25, 30, 45, 50, 60], c.foco.trabalho_min, 2));
+        ui.set_foco_pausa_idx(idx(&[3, 5, 10, 15], c.foco.pausa_min, 1));
+        ui.set_foco_longa_idx(idx(&[10, 15, 20, 30], c.foco.pausa_longa_min, 1));
+        ui.set_foco_usar_rgb(c.foco.usar_rgb);
+        ui.set_foco_cor(c.foco.cor.clone().into());
+        ui.set_foco_som(c.foco.som);
+        ui.set_cfg_github_tem(!c.github_token.trim().is_empty());
+    }
 
     // lista as saídas de som toda vez que o painel abre (podem ter mudado)
     {
@@ -510,6 +1569,14 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
             em_ui(&w, move |ui| ui.set_cfg_iniciar_windows(ligado));
         });
     }
+    {
+        let c = cfg.clone();
+        ui.on_cfg_atu_procurar_mudou(move |v| {
+            c.borrow_mut().procurar_atualizacoes = v;
+            config::salvar(&c.borrow());
+            PROCURAR_ATU.store(v, Ordering::Relaxed);
+        });
+    }
     ui.on_cfg_iniciar_windows_mudou(move |v| {
         std::thread::spawn(move || {
             let _ = std::process::Command::new("schtasks.exe")
@@ -520,10 +1587,81 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
     });
     {
         let w = ui.as_weak();
+        let c = cfg.clone();
+        let w2 = ui.as_weak();
+        // troca o tamanho da grade: leva a disposição atual pra nova, mantendo as proporções
+        let (c2, w3) = (c.clone(), ui.as_weak());
+        ui.on_cfg_tema(move |i| {
+            let Some(ui) = w3.upgrade() else { return };
+            let i = (i.max(0) as usize).min(tema::TEMAS.len() - 1);
+            tema::aplicar(&ui, i);
+            // cores das tarefas e tags são montadas no Rust: refaz no tom novo
+            mostrar_tarefas(&ui);
+            c2.borrow_mut().tema = i;
+            config::salvar(&c2.borrow());
+        });
+        let c3 = c.clone();
+        ui.on_cfg_tarefas_modo(move |i| {
+            c3.borrow_mut().tarefas_modo = i.clamp(0, 1) as u8;
+            config::salvar(&c3.borrow());
+        });
+        let c7 = c.clone();
+        ui.on_tarefas_colunas_mudou(move |a, b| {
+            c7.borrow_mut().tarefas_colunas = [a, b];
+            config::salvar(&c7.borrow());
+        });
+        let c8 = c.clone();
+        ui.on_cu_div_mudou(move |f| {
+            c8.borrow_mut().cu_div = f.clamp(0.25, 0.8);
+            config::salvar(&c8.borrow());
+        });
+        let c4 = c.clone();
+        ui.on_tarefas_fracao_mudou(move |f| {
+            c4.borrow_mut().tarefas_fracao = f.clamp(0.3, 0.75);
+            config::salvar(&c4.borrow());
+        });
+        let (c5, w5) = (c.clone(), ui.as_weak());
+        ui.on_cfg_clickup_token(move |t| {
+            let t = t.trim().to_string();
+            c5.borrow_mut().clickup_token = t.clone();
+            config::salvar(&c5.borrow());
+            if let Some(ui) = w5.upgrade() {
+                ui.set_cu_tem(!t.is_empty());
+                ui.set_cu_status(if t.is_empty() { SharedString::new() } else { tx!("conectando ao ClickUp…", "connecting to ClickUp…").into() });
+            }
+            cu_pedir(CuCmd::Token(t));
+        });
+        let c6 = c.clone();
+        ui.on_cfg_cu_lista(move |i| {
+            let id = CU_LISTAS.with(|l| l.borrow().get(i.max(0) as usize).map(|x| x.0.clone()));
+            if let Some(id) = id {
+                CU_LISTA_ID.with(|l| *l.borrow_mut() = id.clone());
+                c6.borrow_mut().clickup_lista = id;
+                config::salvar(&c6.borrow());
+            }
+        });
+        ui.on_cfg_grade(move |i| {
+            let Some(ui) = w2.upgrade() else { return };
+            let nova = (i.max(0) as usize).min(layout::GRADES.len() - 1);
+            let velha = GRADE.with(|g| g.replace(nova));
+            if velha != nova {
+                let o = layout::grade(velha);
+                LOUSA.with(|l| {
+                    let n = layout::converter(&l.borrow(), o.colunas, o.linhas, nova);
+                    layout::salvar(&n, nova);
+                    *l.borrow_mut() = n;
+                });
+                c.borrow_mut().grade = nova;
+                config::salvar(&c.borrow());
+                aplicar_lousa(&ui);
+                garantir_minimos(&ui);
+            }
+        });
         ui.on_cfg_restaurar_layout(move || {
             let Some(ui) = w.upgrade() else { return };
-            LOUSA.with(|l| *l.borrow_mut() = layout::restaurar());
+            LOUSA.with(|l| *l.borrow_mut() = layout::restaurar(GRADE.with(|g| g.get())));
             aplicar_lousa(&ui);
+            garantir_minimos(&ui);
         });
     }
     {
@@ -534,7 +1672,7 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
             config::salvar(&c.borrow());
             let lista = c.borrow().componentes.lista();
             ui.set_comp_ligado(ModelRc::new(VecModel::from(lista.to_vec())));
-            LATERAL_LIGADOS.with(|g| g.borrow_mut().copy_from_slice(&lista[..7]));
+            LATERAL_LIGADOS.with(|g| g.borrow_mut().copy_from_slice(&lista[..config::LATERAL_COMP]));
             aplicar_lateral(&ui);
             ui.set_comp_reiniciar(true);
         });
@@ -557,6 +1695,61 @@ fn iniciar_config(ui: &Painel, cfg: config::Config, wsl_tx: mpsc::Sender<wsl::Co
             // a lista de saídas tem o "Padrão do Windows" montado aqui no Rust
             if let Some(ui) = w.upgrade() {
                 ui.invoke_cfg_abrir();
+            }
+        });
+    }
+    {
+        let c = cfg.clone();
+        ui.on_foco_ajustar(move |trab, pausa, longa, usar_rgb, cor, som| {
+            let mut x = c.borrow_mut();
+            x.foco.trabalho_min = trab.clamp(1, 180) as u32;
+            x.foco.pausa_min = pausa.clamp(1, 60) as u32;
+            x.foco.pausa_longa_min = longa.clamp(1, 90) as u32;
+            x.foco.usar_rgb = usar_rgb;
+            if hex_para_rgb(&cor).is_some() {
+                x.foco.cor = cor.trim().trim_start_matches('#').to_uppercase();
+            }
+            x.foco.som = som;
+            FOCO_CFG.with(|f| *f.borrow_mut() = x.foco.clone());
+            config::salvar(&x);
+        });
+    }
+    {
+        let (c, w) = (cfg.clone(), ui.as_weak());
+        ui.on_jogo_marcar(move |i, v| {
+            let Some(exes) = JOGO_APPS.with(|j| j.borrow().get(i as usize).map(|x| x.1.clone())) else { return };
+            let mut x = c.borrow_mut();
+            x.jogo_fechar.retain(|e| !exes.contains(e));
+            if v {
+                x.jogo_fechar.extend(exes);
+            }
+            if let Some(l) = JOGO_FECHAR.get() {
+                if let Ok(mut l) = l.lock() {
+                    *l = x.jogo_fechar.clone();
+                }
+            }
+            config::salvar(&x);
+            drop(x);
+            if let Some(ui) = w.upgrade() {
+                montar_apps_jogo(&ui);
+            }
+        });
+    }
+    {
+        let (c, w) = (cfg.clone(), ui.as_weak());
+        ui.on_cfg_github_token(move |t| {
+            let t = t.trim().to_string();
+            c.borrow_mut().github_token = t.clone();
+            config::salvar(&c.borrow());
+            let tem = !t.is_empty();
+            if let Ok(mut g) = GITHUB_TOKEN.lock() {
+                *g = t;
+            }
+            if let Some(ui) = w.upgrade() {
+                ui.set_cfg_github_tem(tem);
+            }
+            if let Some(p) = PEDIR_GIT.get() {
+                let _ = p.send(());
             }
         });
     }
@@ -622,11 +1815,6 @@ fn iniciar_saidas(ui: &Painel, filtro: Vec<String>) {
 }
 
 // ------------------------------------------------------------------ spotify
-fn mmss(ms: u64) -> String {
-    let s = ms / 1000;
-    format!("{}:{:02}", s / 60, s % 60)
-}
-
 fn iniciar_spotify(ui: &Painel) {
     use spotify::Comando as C;
     let (tx, rx) = mpsc::channel::<C>();
@@ -799,7 +1987,7 @@ fn iniciar_steam(ui: &Painel) {
 // 0 CPU temp, 1 CPU uso, 2 GPU temp, 3 GPU uso, 4 memória (GB), 5 WSL RAM (GB), 6 WSL CPU
 const PONTOS: usize = 150; // 5 min a cada 2 s
 thread_local! {
-    static HIST: RefCell<[std::collections::VecDeque<f32>; 7]> = RefCell::new(Default::default());
+    static HIST: RefCell<[std::collections::VecDeque<f32>; 9]> = RefCell::new(Default::default());
 }
 
 fn guardar(i: usize, v: f32) {
@@ -997,6 +2185,9 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                     v.truncate(8);
                     let sem_grupos = cfg.apps.is_empty();
                     let quatro: Vec<AppRam> = v.iter().take(4).map(|(n, mb, _)| AppRam { nome: n.clone().into(), mb: *mb as i32, limite: v.first().map(|x| x.1 as i32).unwrap_or(1), alerta: false }).collect();
+                    if let Ok(mut t) = TOP_APPS.lock() {
+                        *t = v.iter().map(|(n, _, e)| (n.clone(), e.clone())).collect();
+                    }
                     top = Some(v);
                     apps = Some(if sem_grupos { quatro } else {
                         cfg.apps
@@ -1053,7 +2244,8 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                     ui.set_mem_livre(format!("{:.1}", (total - usada).max(0.0)).into());
                     ui.set_mem_usada(format!("{usada:.1}").into());
                     if let Some(v) = top {
-                        let cores = [Color::from_rgb_u8(0x58, 0xa6, 0xff), Color::from_rgb_u8(0x3d, 0xdc, 0x4a), Color::from_rgb_u8(0xa3, 0x71, 0xf7), Color::from_rgb_u8(0xe3, 0xb3, 0x41)];
+                        let t = tema::atual();
+                        let cores = [t.azul, t.verde, t.textos[6], t.amarelo].map(tema::cor_de);
                         let total_mb = (total * 1024.0) as f32;
                         let mut partes: Vec<ParteMem> = v.iter().take(4).enumerate().map(|(i, (n, mb, _))| ParteMem {
                             nome: n.clone().into(),
@@ -1063,7 +2255,7 @@ fn iniciar_sensores(ui: Weak<Painel>, cfg: config::Config) {
                         }).collect();
                         let usado_top: f32 = v.iter().take(4).map(|x| x.1 as f32).sum();
                         let outros = (usada as f32 * 1024.0 - usado_top).max(0.0);
-                        partes.push(ParteMem { nome: tx!("sistema e outros", "system and others").into(), texto: format!("{:.1} GB", outros / 1024.0).into(), fracao: outros / total_mb, cor: Color::from_rgb_u8(0x3a, 0x3f, 0x47) });
+                        partes.push(ParteMem { nome: tx!("sistema e outros", "system and others").into(), texto: format!("{:.1} GB", outros / 1024.0).into(), fracao: outros / total_mb, cor: tema::cor_de(tema::atual().fraco) });
                         ui.set_mem_partes(ModelRc::new(VecModel::from(partes)));
                         let acima = v.iter().filter(|(n, mb, _)| limites.get(n).is_some_and(|l| *l > 0 && mb > l)).count();
                         ui.set_ram_maior(v.first().map(|x| x.0.clone()).unwrap_or_default().into());
@@ -1243,7 +2435,18 @@ fn iniciar_switch(ui: &Painel, cfg: config::Config) {
 }
 
 // ------------------------------------------------------------------ git
+static GITHUB_TOKEN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
 fn iniciar_git(ui: &Painel, cfg: config::Config) {
+    if let Ok(mut t) = GITHUB_TOKEN.lock() {
+        *t = cfg.github_token.clone();
+    }
+    ui.on_abrir_link(|url| {
+        // explorer abre o navegador padrão como o usuário normal
+        if url.starts_with("https://") {
+            let _ = std::process::Command::new("explorer.exe").arg(url.as_str()).creation_flags(git::SEM_JANELA).spawn();
+        }
+    });
     let (tx, rx) = mpsc::channel::<()>();
     let _ = PEDIR_GIT.set(tx.clone());
     let tx2 = tx.clone();
@@ -1280,9 +2483,45 @@ fn iniciar_git(ui: &Painel, cfg: config::Config) {
                     frente: r.frente,
                     atras: r.atras,
                     erro: r.erro,
+                    ci: 0,
                 })
                 .collect();
+            let mut lista = lista;
             let total = lista.len();
+            // GitHub (com token): revisões pedidas, PRs seus e CI do branch atual
+            let token = GITHUB_TOKEN.lock().map(|t| t.clone()).unwrap_or_default();
+            if token.trim().is_empty() {
+                em_ui(&fraco, |ui| {
+                    ui.set_gh_itens(ModelRc::default());
+                    ui.set_gh_status(tx!("coloque um token do GitHub nas configurações", "add a GitHub token in the settings").into());
+                    ui.set_gh_revisoes(0);
+                });
+            } else {
+                let status: Vec<git::StatusRepo> = lista
+                    .iter()
+                    .map(|r| git::StatusRepo { nome: r.nome.to_string(), branch: r.branch.to_string(), pendentes: 0, frente: 0, atras: 0, erro: r.erro })
+                    .collect();
+                match git::github(token.trim(), &cfg.pasta_projetos, &status) {
+                    Ok(g) => {
+                        for r in lista.iter_mut() {
+                            r.ci = g.ci.get(r.nome.as_str()).copied().unwrap_or(0);
+                        }
+                        let n = g.revisoes;
+                        let itens: Vec<GhItem> = g
+                            .itens
+                            .into_iter()
+                            .map(|i| GhItem { titulo: i.titulo.into(), sub: i.sub.into(), tipo: i.tipo, url: i.url.into() })
+                            .collect();
+                        em_ui(&fraco, move |ui| {
+                            let vazio = itens.is_empty();
+                            ui.set_gh_itens(ModelRc::new(VecModel::from(itens)));
+                            ui.set_gh_revisoes(n as i32);
+                            ui.set_gh_status(if vazio { tx!("nada pendente no GitHub", "nothing pending on GitHub").into() } else { SharedString::new() });
+                        });
+                    }
+                    Err(e) => em_ui(&fraco, move |ui| ui.set_gh_status(e.into())),
+                }
+            }
             em_ui(&fraco, move |ui| {
                 ui.set_repos(ModelRc::new(VecModel::from(lista)));
                 ui.set_repos_status(tx!("{pendentes} de {total} com pendências", "{pendentes} of {total} with changes").into());
@@ -1308,15 +2547,6 @@ thread_local! {
     static NOMES: RefCell<config::Nomes> = RefCell::new(config::Nomes::default());
     static AJUSTES: RefCell<Vec<rgb::Ajuste>> = RefCell::new(rgb::carregar_ajustes());
     static PECAS_OK: std::cell::Cell<[bool; 5]> = const { std::cell::Cell::new([false; 5]) };
-}
-
-fn hex_para_rgb(h: &str) -> Option<(u8, u8, u8)> {
-    let h = h.trim().trim_start_matches('#');
-    if h.len() != 6 {
-        return None;
-    }
-    let v = u32::from_str_radix(h, 16).ok()?;
-    Some(((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }
 
 fn linhas_rgb() -> ModelRc<LinhaRgb> {
@@ -1385,6 +2615,7 @@ fn iniciar_rgb(ui: &Painel, cfg: config::Config) {
         }),
     });
 
+    let _ = RGB_TX.set(tx.clone());
     let t = tx.clone();
     let fraco_peca = ui.as_weak();
     ui.on_rgb_peca(move |i, ef, hex, brilho, vel| {
@@ -1545,6 +2776,19 @@ fn iniciar_postits(ui: &Painel) {
     // Salva com atraso de 1,5 s depois da última tecla
     let timer = Rc::new(slint::Timer::default());
 
+    {
+        // tarefa que vira post-it entra no começo, com o texto dela
+        let (d, m) = (dados.clone(), modelo.clone());
+        let nova: Rc<dyn Fn(String)> = Rc::new(move |texto: String| {
+            let cor = d.borrow().len() % notas::CORES.len();
+            let z = notas::topo(&d.borrow());
+            let n = notas::Nota::nova(texto, cor, 16.0, 16.0, z);
+            m.insert(0, postit(&n));
+            d.borrow_mut().insert(0, n);
+            notas::salvar(&d.borrow());
+        });
+        NOTA_NOVA.with(|n| *n.borrow_mut() = Some(nova));
+    }
     {
         let (d, m) = (dados.clone(), modelo.clone());
         ui.on_postit_novo(move || {
